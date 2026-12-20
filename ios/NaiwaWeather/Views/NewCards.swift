@@ -123,6 +123,8 @@ struct DailyScrollCard: View {
             onSelect(day)
         } label: {
             VStack(spacing: 7) {
+                // 9 个子视图接近 ViewBuilder 上限，拆两组降低类型检查负担，UI 不变。
+                Group {
                 Text(WeatherFormat.weekdayLabel(dateString: day.date, isToday: index == 0))
                     .font(.subheadline.weight(index == 0 ? .bold : .medium)).foregroundStyle(.white)
                 Text(WeatherFormat.monthDayLabel(dateString: day.date))
@@ -133,6 +135,8 @@ struct DailyScrollCard: View {
                     .foregroundStyle(WeatherStyle.symbolColor(condition: day.conditionDay ?? day.condition, isNight: false))
                 Text(day.conditionDay ?? day.condition ?? "--")
                     .font(.caption).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+                }
+                Group {
                 Text("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
                     .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
                 HStack(spacing: 3) {
@@ -150,6 +154,7 @@ struct DailyScrollCard: View {
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(aqiColor(aqi).opacity(0.35), in: Capsule())
                         .foregroundStyle(.white)
+                }
                 }
             }
             .frame(width: 96)
@@ -236,7 +241,7 @@ struct SunMoonCard: View {
             ForEach(sorted.indices, id: \.self) { i in
                 VStack(spacing: 3) {
                     Image(systemName: sorted[i].1)
-                        .foregroundStyle(sorted[i].0.contains("日") ? .yellow : Color(red: 0.85, green: 0.88, blue: 1.0))
+                        .foregroundStyle(sorted[i].0.contains("日") ? Color.yellow : Color(red: 0.85, green: 0.88, blue: 1.0))
                     Text(sorted[i].0).font(.caption).foregroundStyle(.white.opacity(0.75))
                     Text(WeatherFormat.timeLabel(iso8601: sorted[i].2, utcOffsetSeconds: response.utcOffsetSeconds) ?? "--")
                         .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
@@ -346,7 +351,8 @@ struct HistoryChartView: View {
                                                  y: h - CGFloat((v - lo) / max(hi - lo, 0.1)) * (h - 34) - 20)
                                 if started { path.addLine(to: pt) } else { path.move(to: pt); started = true }
                             }
-                            for (i, p) in pts.enumerated().reversed() {
+                            for i in pts.indices.reversed() {
+                                let p = pts[i]
                                 guard let v = p.0.tmin else { continue }
                                 path.addLine(to: CGPoint(x: CGFloat(i) * stepX,
                                                          y: h - CGFloat((v - lo) / max(hi - lo, 0.1)) * (h - 34) - 20))

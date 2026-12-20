@@ -53,10 +53,10 @@ struct HourlyTableCard: View {
                         // 温度折线/散点
                         tempChart
                             .frame(width: CGFloat(hours.count) * 52, height: 84)
-                        if showAir { colorRow(title: "空气", values: hours.map(\.aqi), color: aqiColor) }
-                        if showUV { colorRow(title: "紫外线", values: hours.map { $0.uvIndex ?? response.daily?.first?.uvMax }, color: uvColor) }
-                        if showWind { colorRow(title: "风力", values: hours.map(\.windKmh), color: windColor) }
-                        if showGust { colorRow(title: "阵风", values: hours.map(\.windGustKmh), color: windColor) }
+                        if showAir { colorRow(title: "空气", values: hours.map(\.aqi), color: { aqiColor($0) }) }
+                        if showUV { colorRow(title: "紫外线", values: hours.map { $0.uvIndex ?? response.daily?.first?.uvMax }, color: { uvColor($0) }) }
+                        if showWind { colorRow(title: "风力", values: hours.map(\.windKmh), color: { windColor($0) }) }
+                        if showGust { colorRow(title: "阵风", values: hours.map(\.windGustKmh), color: { windColor($0) }) }
                     }
                     .padding(.vertical, 2)
                 }
@@ -121,17 +121,13 @@ struct HourlyTableCard: View {
             let lo = (temps.min() ?? 0) - 1.5
             let hi = (temps.max() ?? 1) + 1.5
             let h = geo.size.height
-            func point(_ i: Int, _ v: Double) -> CGPoint {
-                CGPoint(x: CGFloat(i) * 52 + 26,
-                        y: h - CGFloat((v - lo) / max(hi - lo, 0.1)) * (h - 26) - 14)
-            }
             ZStack {
                 if !scatter {
                     Path { path in
                         var started = false
                         for (i, hour) in hours.enumerated() {
                             guard let v = hour.temp else { continue }
-                            let p = point(i, v)
+                            let p = chartPoint(i, v, lo: lo, hi: hi, height: h)
                             if started { path.addLine(to: p) } else { path.move(to: p); started = true }
                         }
                     }
@@ -141,7 +137,7 @@ struct HourlyTableCard: View {
                 }
                 ForEach(hours.indices, id: \.self) { i in
                     if let v = hours[i].temp {
-                        let p = point(i, v)
+                        let p = chartPoint(i, v, lo: lo, hi: hi, height: h)
                         Circle()
                             .fill(selectedIndex == i ? Color.yellow : Color.white)
                             .frame(width: scatter ? 9 : 5, height: scatter ? 9 : 5)
@@ -150,6 +146,11 @@ struct HourlyTableCard: View {
                 }
             }
         }
+    }
+
+    private func chartPoint(_ i: Int, _ v: Double, lo: Double, hi: Double, height: CGFloat) -> CGPoint {
+        CGPoint(x: CGFloat(i) * 52 + 26,
+                y: height - CGFloat((v - lo) / max(hi - lo, 0.1)) * (height - 26) - 14)
     }
 
     private func colorRow(title: String, values: [Double?], color: (Double) -> Color) -> some View {
