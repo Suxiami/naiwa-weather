@@ -177,7 +177,11 @@ struct LifeIndex: Codable, Identifiable {
 
 /// 收藏城市
 struct SavedCity: Codable, Identifiable, Equatable {
+    /// 简显示名，如「龙岩新罗」「厦门思明」
     var name: String
+    /// 完整层级名，如「福建省龙岩市新罗区」（旧数据可能没有）
+    var detail: String?
+    /// 选中结果的精确坐标，天气就按这个坐标请求，不取整到市中心
     var latitude: Double
     var longitude: Double
     var id: String { "\(name)|\(latitude)|\(longitude)" }

@@ -13,6 +13,7 @@ enum SharedStore {
         static let lastLatitude = "lastLatitude"
         static let lastLongitude = "lastLongitude"
         static let lastPlaceName = "lastPlaceName"
+        static let lastPlaceDetail = "lastPlaceDetail"
         static let cachedResponseJSON = "cachedResponseJSON"
         static let cachedAt = "cachedAt"
         static let useFahrenheit = "useFahrenheit"
@@ -27,7 +28,8 @@ enum SharedStore {
     /// 龙岩新罗兜底坐标（定位与上次坐标都不可用时使用）。
     static let fallbackLatitude = 25.07485
     static let fallbackLongitude = 117.01775
-    static let fallbackPlaceName = "龙岩 · 新罗"
+    static let fallbackPlaceName = "龙岩新罗"
+    static let fallbackPlaceDetail = "福建省龙岩市新罗区"
 
     private static var defaults: UserDefaults {
         UserDefaults(suiteName: appGroupID) ?? .standard
@@ -80,11 +82,19 @@ enum SharedStore {
         defaults.string(forKey: Key.lastPlaceName)
     }
 
-    static func saveLastLocation(latitude: Double, longitude: Double, placeName: String?) {
+    static var lastPlaceDetail: String? {
+        defaults.string(forKey: Key.lastPlaceDetail)
+    }
+
+    static func saveLastLocation(latitude: Double, longitude: Double,
+                                 placeName: String?, placeDetail: String? = nil) {
         defaults.set(latitude, forKey: Key.lastLatitude)
         defaults.set(longitude, forKey: Key.lastLongitude)
         if let placeName, !placeName.isEmpty {
             defaults.set(placeName, forKey: Key.lastPlaceName)
+        }
+        if let placeDetail, !placeDetail.isEmpty {
+            defaults.set(placeDetail, forKey: Key.lastPlaceDetail)
         }
     }
 

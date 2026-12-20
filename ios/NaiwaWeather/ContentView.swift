@@ -331,6 +331,12 @@ struct ContentView: View {
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
 
+            if let detail = viewModel.placeDetail, detail != viewModel.placeName {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+
             if let note = viewModel.locationNote {
                 Text(note)
                     .font(.footnote)

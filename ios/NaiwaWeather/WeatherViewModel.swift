@@ -14,6 +14,8 @@ final class WeatherViewModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var placeName: String
+    /// 完整层级名，如「福建省龙岩市新罗区」，与请求坐标对应
+    @Published private(set) var placeDetail: String?
     /// 当前坐标是不是兜底来的（上次坐标或龙岩新罗），界面上要注明。
     @Published private(set) var locationNote: String?
     @Published private(set) var isConfigured: Bool
@@ -37,8 +39,10 @@ final class WeatherViewModel: ObservableObject {
            let city = SharedStore.savedCities.first(where: { $0.id == id }) {
             selectedCity = city
             placeName = city.name
+            placeDetail = city.detail
         } else {
             placeName = SharedStore.lastPlaceName ?? SharedStore.fallbackPlaceName
+            placeDetail = SharedStore.lastPlaceDetail ?? SharedStore.fallbackPlaceDetail
         }
         // 先用缓存秒开首屏，网络回来再覆盖。
         response = SharedStore.cachedResponse()
@@ -73,7 +77,10 @@ final class WeatherViewModel: ObservableObject {
         // 切换后旧城市数据不能冒充新城市：先清空，界面走 loading。
         response = nil
         errorMessage = nil
-        if let city { placeName = city.name }
+        if let city {
+            placeName = city.name
+            placeDetail = city.detail
+        }
         await refresh(force: true)
     }
 
@@ -123,35 +130,43 @@ final class WeatherViewModel: ObservableObject {
         var note: String?
 
         if let city = selectedCity {
+            // 选哪里就是哪里：用收藏时保存的精确坐标请求，不取整到市中心。
             latitude = city.latitude
             longitude = city.longitude
             placeName = city.name
+            placeDetail = city.detail
             note = nil
         } else if let coordinate = await locationManager.requestLocationOnce() {
+            // 实际 GPS 坐标请求，显示名由同一坐标反编码，拿不到区只显示市。
             latitude = coordinate.latitude
             longitude = coordinate.longitude
             note = nil
             if let name = await locationManager.reverseGeocode(coordinate) {
-                placeName = name
+                placeName = name.short
+                placeDetail = name.full
             }
             SharedStore.saveLastLocation(
                 latitude: latitude,
                 longitude: longitude,
-                placeName: placeName
+                placeName: placeName,
+                placeDetail: placeDetail
             )
         } else if let lastLat = SharedStore.lastLatitude,
                   let lastLon = SharedStore.lastLongitude {
             latitude = lastLat
             longitude = lastLon
             placeName = SharedStore.lastPlaceName ?? placeName
+            placeDetail = SharedStore.lastPlaceDetail ?? placeDetail
             note = "定位失败，使用上次位置"
         } else {
             placeName = SharedStore.fallbackPlaceName
+            placeDetail = SharedStore.fallbackPlaceDetail
             note = "定位失败，使用默认位置（龙岩新罗）"
             SharedStore.saveLastLocation(
                 latitude: latitude,
                 longitude: longitude,
-                placeName: placeName
+                placeName: placeName,
+                placeDetail: placeDetail
             )
         }
         locationNote = note

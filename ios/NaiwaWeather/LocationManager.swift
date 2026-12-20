@@ -16,7 +16,8 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     override init() {
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        // 精度到区/镇：百米级足够区分区县，天气按实际 GPS 坐标请求。
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
     var authorizationStatus: CLAuthorizationStatus {
@@ -53,8 +54,9 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// 反查地名，如「龙岩 · 新罗」；失败返回 nil。
-    func reverseGeocode(_ coordinate: CLLocationCoordinate2D) async -> String? {
+    /// 反查地名：简名「龙岩新罗」+ 完整层级「福建省龙岩市新罗区」。
+    /// 只用反编码真实返回的层级，拿不到区就只显示市，不编造。
+    func reverseGeocode(_ coordinate: CLLocationCoordinate2D) async -> PlaceName? {
         let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         let geocoder = CLGeocoder()
         guard let placemarks = try? await geocoder.reverseGeocodeLocation(location),
@@ -62,18 +64,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         else {
             return nil
         }
-        let locality = placemark.locality
-        let subLocality = placemark.subLocality
-        switch (locality, subLocality) {
-        case let (city?, district?) where city != district:
-            return "\(city) · \(district)"
-        case let (city?, _):
-            return city
-        case let (nil, district?):
-            return district
-        default:
-            return placemark.name
-        }
+        return PlaceName.from(placemark)
     }
 
     private func finish(with coordinate: CLLocationCoordinate2D?) {
@@ -109,5 +100,69 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         finish(with: nil)
+    }
+}
+
+/// 地名层级拼装：省 / 市 / 区县，简名去后缀拼接，完整名保留原样。
+/// 定位反编码和搜索选城市共用，保证显示名和请求坐标对应同一地点。
+struct PlaceName {
+    var short: String
+    var full: String
+
+    static func from(_ placemark: CLPlacemark) -> PlaceName? {
+        let province = clean(placemark.administrativeArea)
+        let city = clean(placemark.locality)
+        // 区/县：subLocality 优先；县级市（如漳平）常在 subAdministrativeArea
+        var district = clean(placemark.subLocality) ?? clean(placemark.subAdministrativeArea)
+        if let districtValue = district, districtValue == city || districtValue == province {
+            district = nil
+        }
+        // 直辖市 province == city（如北京市），只留一份
+        let cityPart = (city != nil && city == province) ? nil : city
+
+        var fullParts: [String] = []
+        for part in [province, cityPart, district] {
+            if let part, !fullParts.contains(part) {
+                fullParts.append(part)
+            }
+        }
+        guard !fullParts.isEmpty else {
+            if let name = clean(placemark.name) {
+                return PlaceName(short: name, full: name)
+            }
+            return nil
+        }
+
+        // 简名：市 + 区（去后缀），如龙岩新罗、厦门思明、龙岩漳平；
+        // 直辖市：北京朝阳；只有市：厦门；只有区：思明
+        var shortParts: [String] = []
+        if let city {
+            shortParts.append(stripSuffix(city))
+        } else if let province {
+            shortParts.append(stripSuffix(province))
+        }
+        if let district {
+            let stripped = stripSuffix(district)
+            if !shortParts.contains(stripped) {
+                shortParts.append(stripped)
+            }
+        }
+        let short = shortParts.joined()
+        return PlaceName(short: short.isEmpty ? fullParts.joined() : short,
+                         full: fullParts.joined())
+    }
+
+    private static func clean(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func stripSuffix(_ name: String) -> String {
+        let suffixes = ["特别行政区", "自治区", "自治州", "地区", "省", "市", "区", "县", "盟"]
+        for suffix in suffixes where name.hasSuffix(suffix) && name.count > suffix.count + 1 {
+            return String(name.dropLast(suffix.count))
+        }
+        return name
     }
 }

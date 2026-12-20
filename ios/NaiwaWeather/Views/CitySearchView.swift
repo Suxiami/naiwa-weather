@@ -34,7 +34,14 @@ struct CitySearchView: View {
                             dismiss()
                         } label: {
                             HStack {
-                                Label(city.name, systemImage: "building.2.fill")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Label(city.name, systemImage: "building.2.fill")
+                                    if let detail = city.detail, detail != city.name {
+                                        Text(detail)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
                                 Spacer()
                                 if viewModel.selectedCity?.id == city.id {
                                     Image(systemName: "checkmark").foregroundStyle(.blue)
@@ -63,7 +70,14 @@ struct CitySearchView: View {
                                 Task { await viewModel.selectCity(city) }
                                 dismiss()
                             } label: {
-                                Label(city.name, systemImage: "plus.circle.fill")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Label(city.name, systemImage: "plus.circle.fill")
+                                    if let detail = city.detail, detail != city.name {
+                                        Text(detail)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
                             }
                         }
                     }
@@ -71,7 +85,7 @@ struct CitySearchView: View {
             }
             .navigationTitle("城市")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, prompt: "搜城市，如：厦门、北京、Tokyo")
+            .searchable(text: $query, prompt: "搜区县/城市，如：思明区、漳平、新罗区")
             .onSubmit(of: .search) { Task { await search() } }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -89,19 +103,21 @@ struct CitySearchView: View {
         defer { searching = false }
         do {
             let placemarks = try await CLGeocoder().geocodeAddressString(q)
+            var seen = Set<String>()
             results = placemarks.compactMap { pm in
                 guard let loc = pm.location else { return nil }
-                let name = [pm.locality, pm.administrativeArea, pm.country]
-                    .compactMap { $0 }
-                    .reduce(into: [String]()) { acc, part in
-                        if !acc.contains(part) { acc.append(part) }
-                    }
-                    .joined(separator: " · ")
-                return SavedCity(
-                    name: name.isEmpty ? q : name,
+                // 名称只用编码结果真实层级；坐标用结果精确坐标原样保存，
+                // 选思明区就请求思明区坐标，不换成厦门市中心。
+                let place = PlaceName.from(pm)
+                let city = SavedCity(
+                    name: place?.short ?? q,
+                    detail: place?.full,
                     latitude: loc.coordinate.latitude,
                     longitude: loc.coordinate.longitude
                 )
+                guard !seen.contains(city.id) else { return nil }
+                seen.insert(city.id)
+                return city
             }
             if results.isEmpty { message = "没搜到，换个写法试试（拼音/英文也可以）" }
         } catch {
