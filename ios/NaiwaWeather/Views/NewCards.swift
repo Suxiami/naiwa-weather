@@ -16,7 +16,7 @@ struct TempChangeCard: View {
                     HStack(spacing: 12) {
                         Image(systemName: diff < 0 ? "thermometer.snowflake" : "thermometer.sun.fill")
                             .font(.title2)
-                            .foregroundStyle(diff < 0 ? .cyan : .orange)
+                            .foregroundStyle(diff < 0 ? Color.cyan : Color.orange)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(diff < 0
                                  ? "今天比昨天冷 \(Int(abs(diff).rounded()))°，注意增减衣物"
@@ -331,7 +331,7 @@ struct HistoryChartView: View {
         } else {
             VStack(spacing: 4) {
                 GeometryReader { geo in
-                    let values = pts.map(\.1)
+                    let values = pts.map { $0.1 }
                     let lo = (values.min() ?? 0) - 2
                     let hi = (values.max() ?? 1) + 2
                     let w = geo.size.width, h = geo.size.height

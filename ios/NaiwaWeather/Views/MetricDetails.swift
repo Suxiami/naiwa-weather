@@ -205,7 +205,7 @@ struct SeriesChartView: View {
         } else {
             VStack(spacing: 4) {
                 GeometryReader { geo in
-                    let all = pts.map(\.1) + (fallback?.compactMap { $0 } ?? [])
+                    let all = pts.map { $0.1 } + (fallback?.compactMap { $0 } ?? [])
                     let lo = (all.min() ?? 0) - 1
                     let hi = (all.max() ?? 1) + 1
                     let w = geo.size.width, h = geo.size.height
