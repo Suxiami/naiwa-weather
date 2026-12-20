@@ -1,0 +1,57 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "scripts/**"
+      - ".github/workflows/build-ipa.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate app icon
+        run: python3 scripts/make_icon.py ios/NaiwaWeather/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project NaiwaWeather.xcodeproj \
+            -scheme NaiwaWeather \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "App: $APP"
+          ls -la "$APP"
+          ls -la "$APP/PlugIns" || true
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry NaiwaWeather-unsigned.ipa Payload
+          ls -lh NaiwaWeather-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NaiwaWeather-unsigned-ipa
+          path: ios/NaiwaWeather-unsigned.ipa
+          retention-days: 30
