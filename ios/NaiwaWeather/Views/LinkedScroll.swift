@@ -35,7 +35,25 @@ struct LinkedScrollView<Content: View>: UIViewRepresentable {
     let onGrab: () -> Void
     let onDecelerate: () -> Void
     let onIdle: () -> Void
-    @ViewBuilder let content: () -> Content
+    let content: () -> Content
+
+    init(contentSize: CGSize,
+         contentVersion: String,
+         requests: PassthroughSubject<ScrollOffsetRequest, Never>,
+         onScroll: @escaping (CGFloat, CGFloat) -> Void,
+         onGrab: @escaping () -> Void,
+         onDecelerate: @escaping () -> Void,
+         onIdle: @escaping () -> Void,
+         @ViewBuilder content: @escaping () -> Content) {
+        self.contentSize = contentSize
+        self.contentVersion = contentVersion
+        self.requests = requests
+        self.onScroll = onScroll
+        self.onGrab = onGrab
+        self.onDecelerate = onDecelerate
+        self.onIdle = onIdle
+        self.content = content
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -80,13 +98,13 @@ struct LinkedScrollView<Content: View>: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
-        var parent: LinkedScrollView
+        var parent: LinkedScrollView<Content>
         var hosting: UIHostingController<Content>?
         var version: String?
         var cancellable: AnyCancellable?
         private weak var scrollView: UIScrollView?
 
-        init(parent: LinkedScrollView) {
+        init(parent: LinkedScrollView<Content>) {
             self.parent = parent
         }
 

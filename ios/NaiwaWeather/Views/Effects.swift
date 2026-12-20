@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -11,7 +12,7 @@ import UIKit
 ///   平移，不再每帧画几十个大径向渐变。
 /// - 任何滚动（主滚动/横滑联动）期间 TimelineView 暂停，背景完全静止。
 struct WeatherBackgroundView: View {
-    enum Phase {
+    enum Phase: Equatable {
         case day
         case twilight
         case night
@@ -551,7 +552,7 @@ private enum CloudSprite {
 
     static func image(tint: UIColor) -> Image {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        tint.getRed(&r, green: &g, blue: &b, alpha: &a)
+        _ = tint.getRed(&r, green: &g, blue: &b, alpha: &a)
         let key = "\(Int(r * 255))-\(Int(g * 255))-\(Int(b * 255))"
         lock.lock()
         defer { lock.unlock() }

@@ -112,6 +112,18 @@ struct DailyScrollCard: View {
         self.confidenceColors = confs.map { $0?.color ?? .white }
     }
 
+    private var contentWidth: CGFloat {
+        let cards = CGFloat(days.count) * ForecastLink.dayCardW
+        let gaps = CGFloat(max(days.count - 1, 0))
+            * (ForecastLink.dayPitch - ForecastLink.dayCardW)
+        return cards + gaps
+    }
+
+    private var contentVersion: String {
+        let dates = days.map(\.date).joined(separator: ",")
+        return "\(response.updatedAt ?? "")|\(dates)|\(link.dayIndex)"
+    }
+
     var body: some View {
         if !days.isEmpty {
             GlassCard {
@@ -119,12 +131,9 @@ struct DailyScrollCard: View {
                     CardTitle(text: "未来 7 天", systemImage: "calendar")
                     // UIKit 桥：联动每帧直接改 contentOffset，不走 SwiftUI 状态。
                     LinkedScrollView(
-                        contentSize: CGSize(
-                            width: CGFloat(days.count) * ForecastLink.dayCardW
-                                + CGFloat(max(days.count - 1, 0))
-                                * (ForecastLink.dayPitch - ForecastLink.dayCardW),
-                            height: Self.cardHeight),
-                        contentVersion: "\(response.updatedAt ?? "")|\(days.map(\.date).joined(separator: ","))|\(link.dayIndex)",
+                        contentSize: CGSize(width: contentWidth,
+                                            height: Self.cardHeight),
+                        contentVersion: contentVersion,
                         requests: link.dayRequests,
                         onScroll: { x, viewportW in
                             link.dailyScrolled(offsetX: x, viewportW: viewportW)

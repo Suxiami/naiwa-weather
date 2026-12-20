@@ -12,7 +12,7 @@ settings:
     # 且并发问题只警告不报错（本工程 LocationManager 等处在 Swift 6 模式下会报错）。
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.6"
-    CURRENT_PROJECT_VERSION: "9"
+    CURRENT_PROJECT_VERSION: "10"
     # 用自己的证书签名时，在 Xcode 里选好 Team（或把这里填上 Team ID）。
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic

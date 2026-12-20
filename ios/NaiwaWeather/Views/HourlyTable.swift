@@ -576,6 +576,10 @@ struct HourlyTableCard: View {
             + HourlyTableLayout.canvasHeight(rowCount: visibleRows.count)
     }
 
+    private var tableContentVersion: String {
+        "\(data.version)|\(visibleRows)|\(scatter)|\(selectedIndex ?? -1)"
+    }
+
     private var tableBody: some View {
         HStack(alignment: .top, spacing: 4) {
             labelColumn
@@ -584,7 +588,7 @@ struct HourlyTableCard: View {
                 contentSize: CGSize(
                     width: HourlyTableLayout.contentWidth(hourCount: data.hours.count),
                     height: tableHeight),
-                contentVersion: "\(data.version)|\(visibleRows)|\(scatter)|\(selectedIndex ?? -1)",
+                contentVersion: tableContentVersion,
                 requests: link.hourRequests,
                 onScroll: { x, viewportW in
                     link.hourlyScrolled(offsetX: x, viewportW: viewportW)
