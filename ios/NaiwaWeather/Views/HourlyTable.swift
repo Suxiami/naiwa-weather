@@ -117,19 +117,31 @@ final class ForecastLink: ObservableObject {
         return result
     }
 
-    /// 天进度 → 天卡条 offset（该天卡居中）
-    func dayOffset(forDayFraction fraction: Double) -> CGFloat {
+    /// 天卡条可滚动距离。内容比视口窄时为 0。
+    private var dayMaxOffset: CGFloat {
         let contentW = CGFloat(Self.dayCount) * Self.dayCardW
             + CGFloat(Self.dayCount - 1) * (Self.dayPitch - Self.dayCardW)
-        let maxOffset = max(contentW - dayViewportW, 0)
-        let centered = CGFloat(fraction) * Self.dayPitch + Self.dayCardW / 2 - dayViewportW / 2
-        return min(max(centered, 0), maxOffset)
+        return max(contentW - dayViewportW, 0)
     }
 
-    /// 天卡条 offset → 天进度
+    /// 天进度 → 天卡条 offset。
+    ///
+    /// 用整条可滚动距离做线性共享进度，而不是“把某张卡居中”：
+    /// 居中公式在左右两端会被 clamp 截断（今天/周一都对应 offset 0，
+    /// 最后两天都对应 maxOffset），反算时 offset 0 会得到进度 >1，
+    /// 于是划回最左边时逐小时表停在周一凌晨回不来。
+    /// 线性映射全程可逆：进度 0 ↔ offset 0（今天、现在），
+    /// 进度 6 ↔ maxOffset，中间逐帧跟手不跳变。
+    func dayOffset(forDayFraction fraction: Double) -> CGFloat {
+        let f = min(max(fraction, 0), Double(Self.dayCount - 1))
+        return dayMaxOffset * CGFloat(f / Double(Self.dayCount - 1))
+    }
+
+    /// 天卡条 offset → 天进度（上式的逆映射，边界严格对应）
     func dayFraction(forDayOffset x: CGFloat) -> Double {
-        let f = (x + dayViewportW / 2 - Self.dayCardW / 2) / Self.dayPitch
-        return min(max(Double(f), 0), Double(Self.dayCount - 1))
+        guard dayMaxOffset > 0 else { return 0 }
+        let progress = min(max(x / dayMaxOffset, 0), 1)
+        return Double(progress) * Double(Self.dayCount - 1)
     }
 
     // MARK: 两边滚动回调（只在 driver 是自己时回传对面）
@@ -469,9 +481,6 @@ struct HourlyTableCard: View {
     private var selectionLine: some View {
         if let i = selectedIndex, data.hours.indices.contains(i) {
             selectedLine(hour: data.hours[i], index: i)
-        } else {
-            Text("左右划看未来 48 小时，下面的天卡会跟着联动")
-                .font(.caption).foregroundStyle(Color.white.opacity(0.65))
         }
     }
 

@@ -119,13 +119,7 @@ struct DailyScrollCard: View {
         if !days.isEmpty {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        CardTitle(text: "未来 7 天", systemImage: "calendar")
-                        Spacer()
-                        Text("划天卡联动逐小时，再点看详情")
-                            .font(.caption2)
-                            .foregroundStyle(Color.white.opacity(0.55))
-                    }
+                    CardTitle(text: "未来 7 天", systemImage: "calendar")
                     ScrollView(.horizontal) {
                         HStack(spacing: 10) {
                             ForEach(days.indices, id: \.self) { i in

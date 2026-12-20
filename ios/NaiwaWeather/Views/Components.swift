@@ -17,11 +17,16 @@ struct GlassCard<Content: View>: View {
             .background {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(LinearGradient(
-                        colors: [Color.white.opacity(0.20), Color.white.opacity(0.12)],
+                        colors: [Color.white.opacity(0.16), Color.white.opacity(0.08)],
                         startPoint: .top, endPoint: .bottom))
                     .overlay {
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.5)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.32),
+                                             Color.white.opacity(0.10)],
+                                    startPoint: .top, endPoint: .bottom),
+                                lineWidth: 0.5)
                     }
             }
     }

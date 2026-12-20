@@ -78,9 +78,12 @@ struct ContentView: View {
     private var mainContent: some View {
         NavigationStack {
             ZStack {
-                WeatherStyle.skyGradient(for: viewModel.response)
-                    .ignoresSafeArea()
-                effectsLayer
+                WeatherBackgroundView(
+                    condition: viewModel.response?.current?.condition,
+                    phase: backgroundPhase,
+                    animated: SharedStore.effectsEnabled,
+                    paused: isScrolling
+                )
                 scrollContent
             }
             .navigationTitle("")
@@ -91,15 +94,22 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    private var effectsLayer: some View {
-        if SharedStore.effectsEnabled, let response = viewModel.response {
-            WeatherEffectsView(
-                condition: response.current?.condition,
-                isNight: WeatherStyle.isNight(at: Date(), response: response),
-                paused: isScrolling
-            )
+    /// 背景时段：按当天真实日出日落分白天/晨昏/夜晚，没数据时按小时估。
+    private var backgroundPhase: WeatherBackgroundView.Phase {
+        let now = Date()
+        if let today = viewModel.response?.daily?.first,
+           let sunrise = WeatherFormat.parseISO8601(today.sunrise),
+           let sunset = WeatherFormat.parseISO8601(today.sunset) {
+            let dawn = sunrise.addingTimeInterval(-45 * 60)...sunrise.addingTimeInterval(75 * 60)
+            let dusk = sunset.addingTimeInterval(-75 * 60)...sunset.addingTimeInterval(45 * 60)
+            if dawn.contains(now) || dusk.contains(now) { return .twilight }
+            return WeatherStyle.isNight(at: now, response: viewModel.response)
+                ? .night : .day
         }
+        let hour = WeatherStyle.localHour(
+            for: now, utcOffsetSeconds: viewModel.response?.utcOffsetSeconds)
+        if hour == 6 || hour == 7 || hour == 17 { return .twilight }
+        return WeatherStyle.isNight(hour: hour) ? .night : .day
     }
 
     private var scrollContent: some View {
