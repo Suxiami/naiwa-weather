@@ -1,0 +1,171 @@
+import SwiftUI
+
+/// 玻璃拟态卡片：ultraThinMaterial + 一层淡淡的白 + 细描边。
+struct GlassCard<Content: View>: View {
+    var cornerRadius: CGFloat
+    let content: Content
+
+    init(cornerRadius: CGFloat = 20, @ViewBuilder content: () -> Content) {
+        self.cornerRadius = cornerRadius
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(Color.white.opacity(0.10))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.5)
+                    }
+            }
+    }
+}
+
+/// 卡片小标题，如「逐小时预报」。
+struct CardTitle: View {
+    let text: String
+    let systemImage: String
+
+    var body: some View {
+        Label(text, systemImage: systemImage)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.75))
+            .textCase(.uppercase)
+    }
+}
+
+/// 投票拆分：每种天气几票，横条按最高票数缩放。票数相同时按名称排序，保证稳定。
+struct VoteDetailView: View {
+    let voteDetail: [String: Int]?
+    let votes: String?
+
+    private struct Entry: Identifiable {
+        var condition: String
+        var count: Int
+        var id: String { condition }
+    }
+
+    private var entries: [Entry] {
+        guard let voteDetail else { return [] }
+        return voteDetail
+            .map { Entry(condition: $0.key, count: $0.value) }
+            .sorted {
+                if $0.count != $1.count { return $0.count > $1.count }
+                return $0.condition < $1.condition
+            }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("投票拆分")
+                    .font(.headline)
+                Spacer()
+                if let votes {
+                    Text("共识 \(votes) 票")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if entries.isEmpty {
+                Text("暂无投票数据")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                let maxCount = max(entries.map(\.count).max() ?? 1, 1)
+                ForEach(entries) { entry in
+                    HStack(spacing: 10) {
+                        Text(entry.condition)
+                            .font(.subheadline)
+                            .frame(width: 56, alignment: .leading)
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.secondary.opacity(0.18))
+                                Capsule()
+                                    .fill(Color.accentColor)
+                                    .frame(width: proxy.size.width * CGFloat(entry.count) / CGFloat(maxCount))
+                            }
+                        }
+                        .frame(height: 8)
+                        Text("\(entry.count) 票")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                }
+                Text("每家一票，不加权。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// 各源明细一行（逐小时 / 当前）：源名、天气、温度、降雨概率。
+/// 顺序由服务端排好（国内源在前），这里不重排。
+struct SourceCurrentRow: View {
+    let source: SourceCurrent
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(source.source)
+                .font(.subheadline.weight(.medium))
+                .frame(width: 72, alignment: .leading)
+            Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: false))
+                .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: false))
+                .frame(width: 24)
+            Text(source.condition ?? "--")
+                .font(.subheadline)
+            Spacer()
+            Text(WeatherFormat.temp(source.temp))
+                .font(.subheadline.monospacedDigit())
+                .frame(width: 48, alignment: .trailing)
+            HStack(spacing: 2) {
+                Image(systemName: "drop.fill")
+                    .font(.caption2)
+                Text(WeatherFormat.percent(source.rainProb))
+                    .font(.subheadline.monospacedDigit())
+            }
+            .foregroundStyle(.blue)
+            .frame(width: 64, alignment: .trailing)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// 各源明细一行（逐日）：源名、天气、最高 / 最低、降雨概率。
+struct SourceDailyRow: View {
+    let source: SourceDaily
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(source.source)
+                .font(.subheadline.weight(.medium))
+                .frame(width: 72, alignment: .leading)
+            Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: false))
+                .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: false))
+                .frame(width: 24)
+            Text(source.condition ?? "--")
+                .font(.subheadline)
+            Spacer()
+            Text("\(WeatherFormat.tempValue(source.tmin))° / \(WeatherFormat.tempValue(source.tmax))°")
+                .font(.subheadline.monospacedDigit())
+            HStack(spacing: 2) {
+                Image(systemName: "drop.fill")
+                    .font(.caption2)
+                Text(WeatherFormat.percent(source.rainProb))
+                    .font(.subheadline.monospacedDigit())
+            }
+            .foregroundStyle(.blue)
+            .frame(width: 64, alignment: .trailing)
+        }
+        .padding(.vertical, 4)
+    }
+}

@@ -1,0 +1,8 @@
+name = "naiwa-weather"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+# 密钥全部用 wrangler secret put 设置, 不要写进本文件:
+#   API_TOKEN / CAIYUN_TOKEN / SENIVERSE_KEY / QW_PRIVATE_KEY
+#   QW_HOST / QW_DEVELOPER_ID / QW_PROJECT_ID / QW_CREDENTIAL_ID

@@ -1,0 +1,108 @@
+import Foundation
+
+/// App 与小组件共享的存储（App Group UserDefaults）。
+///
+/// 存：接口地址、访问令牌、最后坐标、最后地名、最后一份成功响应的原始 JSON。
+/// App 里不保存任何数据源密钥，只有用户在设置里填写的 Worker 地址 + 令牌。
+enum SharedStore {
+    static let appGroupID = "group.com.suxiami.naiwaweather"
+
+    private enum Key {
+        static let baseURL = "baseURL"
+        static let token = "token"
+        static let lastLatitude = "lastLatitude"
+        static let lastLongitude = "lastLongitude"
+        static let lastPlaceName = "lastPlaceName"
+        static let cachedResponseJSON = "cachedResponseJSON"
+        static let cachedAt = "cachedAt"
+    }
+
+    /// 龙岩新罗兜底坐标（定位与上次坐标都不可用时使用）。
+    static let fallbackLatitude = 25.07485
+    static let fallbackLongitude = 117.01775
+    static let fallbackPlaceName = "龙岩 · 新罗"
+
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: appGroupID) ?? .standard
+    }
+
+    // MARK: - 接口配置
+
+    static var baseURL: String {
+        get { defaults.string(forKey: Key.baseURL) ?? "" }
+        set { defaults.set(newValue, forKey: Key.baseURL) }
+    }
+
+    static var token: String {
+        get { defaults.string(forKey: Key.token) ?? "" }
+        set { defaults.set(newValue, forKey: Key.token) }
+    }
+
+    static var isConfigured: Bool {
+        !baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func saveConfiguration(baseURL: String, token: String) {
+        self.baseURL = normalizedBaseURL(baseURL)
+        self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 去掉首尾空白和末尾斜杠，方便后面拼 "/weather"。
+    static func normalizedBaseURL(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while value.hasSuffix("/") {
+            value.removeLast()
+        }
+        return value
+    }
+
+    // MARK: - 最后坐标 / 地名
+
+    static var lastLatitude: Double? {
+        guard defaults.object(forKey: Key.lastLatitude) != nil else { return nil }
+        return defaults.double(forKey: Key.lastLatitude)
+    }
+
+    static var lastLongitude: Double? {
+        guard defaults.object(forKey: Key.lastLongitude) != nil else { return nil }
+        return defaults.double(forKey: Key.lastLongitude)
+    }
+
+    static var lastPlaceName: String? {
+        defaults.string(forKey: Key.lastPlaceName)
+    }
+
+    static func saveLastLocation(latitude: Double, longitude: Double, placeName: String?) {
+        defaults.set(latitude, forKey: Key.lastLatitude)
+        defaults.set(longitude, forKey: Key.lastLongitude)
+        if let placeName, !placeName.isEmpty {
+            defaults.set(placeName, forKey: Key.lastPlaceName)
+        }
+    }
+
+    /// 小组件取数坐标：最后坐标优先，否则龙岩新罗兜底。
+    static var coordinateForWidget: (latitude: Double, longitude: Double) {
+        if let lat = lastLatitude, let lon = lastLongitude {
+            return (lat, lon)
+        }
+        return (fallbackLatitude, fallbackLongitude)
+    }
+
+    // MARK: - 最后一份响应缓存（小组件离线兜底）
+
+    static func saveCachedResponse(_ data: Data) {
+        defaults.set(data, forKey: Key.cachedResponseJSON)
+        defaults.set(Date().timeIntervalSince1970, forKey: Key.cachedAt)
+    }
+
+    static func cachedResponse() -> WeatherResponse? {
+        guard let data = defaults.data(forKey: Key.cachedResponseJSON) else { return nil }
+        return try? JSONDecoder().decode(WeatherResponse.self, from: data)
+    }
+
+    static var cachedAt: Date? {
+        let value = defaults.double(forKey: Key.cachedAt)
+        return value > 0 ? Date(timeIntervalSince1970: value) : nil
+    }
+}

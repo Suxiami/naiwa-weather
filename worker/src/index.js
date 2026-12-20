@@ -1,0 +1,421 @@
+// 奶娃天气接口 Worker
+// 聚合 9 个数据源投票算共识: 和风 / 彩云 / 心知 / Open-Meteo 五模型
+// (ECMWF、GFS、ICON、GRAPES 中国气象局、GSM 日本) / MET 挪威。
+// 每家一票不加权; 显示排序国内源整组在前。
+// 密钥全部走 Worker secret, 代码里没有任何凭据:
+//   API_TOKEN        App 访问令牌 (请求头 X-Api-Token)
+//   CAIYUN_TOKEN     彩云天气 token
+//   SENIVERSE_KEY    心知天气私钥
+//   QW_PRIVATE_KEY   和风 Ed25519 私钥 (PEM 或 PKCS8 base64)
+//   QW_HOST / QW_DEVELOPER_ID / QW_PROJECT_ID / QW_CREDENTIAL_ID  和风项目标识
+// 缓存频率 (保守, 按各家免费额度): 彩云 1 小时, 其余 30 分钟。
+// 刷新失败时用 6 小时内旧缓存兜底, 失败后 15 分钟退避不重试。
+
+const TTL = { caiyun: 3600, qweather: 1800, seniverse: 1800, openmeteo: 1800, met: 1800 };
+const STALE_MAX = 6 * 3600;
+const FAIL_BACKOFF = 900;
+
+const WMO = {0:"晴",1:"晴",2:"多云",3:"阴",45:"雾",48:"雾",51:"毛毛雨",53:"毛毛雨",55:"毛毛雨",
+56:"冻雨",57:"冻雨",61:"小雨",63:"中雨",65:"大雨",66:"冻雨",67:"冻雨",71:"小雪",73:"中雪",
+75:"大雪",77:"雪",80:"阵雨",81:"阵雨",82:"暴雨",85:"阵雪",86:"阵雪",95:"雷阵雨",96:"雷阵雨",99:"雷阵雨"};
+const MET = {clearsky:"晴",fair:"晴",partlycloudy:"多云",cloudy:"阴",fog:"雾",
+lightrain:"小雨",rain:"中雨",heavyrain:"大雨",lightrainshowers:"阵雨",rainshowers:"阵雨",
+heavyrainshowers:"暴雨",lightsnow:"小雪",snow:"中雪",heavysnow:"大雪",sleet:"雨夹雪",
+lightsleet:"雨夹雪",heavysleet:"雨夹雪",rainandthunder:"雷阵雨",lightrainandthunder:"雷阵雨",
+lightssleetshowersandthunder:"雷阵雨",snowshowers:"阵雪",lightsnowshowers:"阵雪",
+heavysnowshowers:"暴雪",rainshowersandthunder:"雷阵雨",heavyrainshowersandthunder:"雷阵雨"};
+const SKY = {CLEAR_DAY:"晴",CLEAR_NIGHT:"晴",PARTLY_CLOUDY_DAY:"多云",PARTLY_CLOUDY_NIGHT:"多云",
+CLOUDY:"阴",LIGHT_HAZE:"雾",MODERATE_HAZE:"雾",HEAVY_HAZE:"雾",LIGHT_RAIN:"小雨",
+MODERATE_RAIN:"中雨",HEAVY_RAIN:"大雨",STORM_RAIN:"暴雨",FOG:"雾",LIGHT_SNOW:"小雪",
+MODERATE_SNOW:"中雪",HEAVY_SNOW:"大雪",STORM_SNOW:"暴雪",DUST:"浮尘",SAND:"沙尘",WIND:"大风"};
+const QW_NORM = {"晴间多云":"多云","少云":"晴"};
+const ORDER = {"和风":0,"彩云":1,"GRAPES":2,"心知":3,"ECMWF":4,"GFS":5,"ICON":6,"GSM":7,"MET":8};
+const MODELS = [["ecmwf_ifs025","ECMWF"],["gfs_seamless","GFS"],["icon_seamless","ICON"],
+                ["cma_grapes_global","GRAPES"],["jma_seamless","GSM"]];
+
+const norm = (c) => QW_NORM[c] || c;
+const round1 = (x) => (x == null || isNaN(x)) ? null : Math.round(x * 10) / 10;
+const median = (a) => {
+  const s = a.filter((x) => x != null && !isNaN(x)).sort((x, y) => x - y);
+  if (!s.length) return null;
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+function vote(rows) {
+  const detail = {};
+  for (const r of rows) if (r.condition) detail[r.condition] = (detail[r.condition] || 0) + 1;
+  let top = null, topN = 0;
+  for (const [c, n] of Object.entries(detail)) if (n > topN) { top = c; topN = n; }
+  const total = Object.values(detail).reduce((a, b) => a + b, 0);
+  return { condition: top, votes: total ? `${topN}/${total}` : null, voteDetail: detail };
+}
+const sortSources = (rows) => rows.sort((a, b) => (ORDER[a.source] ?? 99) - (ORDER[b.source] ?? 99));
+
+// ---------- 缓存 (Cache API, 按源分开; 坐标取 2 位小数约 1km 粒度) ----------
+async function cachedJSON(source, key, fetchFn) {
+  const ttl = TTL[source] || 1800;
+  const cacheKey = new Request(`https://cache.naiwa-weather.internal/${source}/${encodeURIComponent(key)}`);
+  const cache = caches.default;
+  let stale = null;
+  try {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const body = await hit.json();
+      const age = Date.now() / 1000 - body.fetchedAt;
+      if (age < ttl) return body.data;
+      if (age < STALE_MAX) stale = body;
+      if (body.failAt && Date.now() / 1000 - body.failAt < FAIL_BACKOFF && stale) return stale.data;
+    }
+  } catch (_) { /* 缓存不可用时直连 */ }
+  try {
+    const data = await fetchFn();
+    try {
+      await cache.put(cacheKey, new Response(
+        JSON.stringify({ fetchedAt: Date.now() / 1000, data }),
+        { headers: { "Cache-Control": `public, max-age=${STALE_MAX}`, "Content-Type": "application/json" } }));
+    } catch (_) {}
+    return data;
+  } catch (e) {
+    if (stale) {
+      try {
+        await cache.put(cacheKey, new Response(
+          JSON.stringify({ ...stale, failAt: Date.now() / 1000 }),
+          { headers: { "Cache-Control": `public, max-age=${STALE_MAX}`, "Content-Type": "application/json" } }));
+      } catch (_) {}
+      return stale.data;
+    }
+    throw e;
+  }
+}
+
+async function fetchJSON(url, headers = {}) {
+  const r = await fetch(url, { headers });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+// ---------- 和风 JWT (Ed25519, WebCrypto) ----------
+let qwKeyPromise = null;
+function b64url(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function qweatherJWT(env) {
+  if (!qwKeyPromise) {
+    const raw = env.QW_PRIVATE_KEY.replace(/-----[^-]+-----/g, "").replace(/\s/g, "");
+    const der = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
+    qwKeyPromise = crypto.subtle.importKey("pkcs8", der, { name: "Ed25519" }, false, ["sign"]);
+  }
+  const key = await qwKeyPromise;
+  const now = Math.floor(Date.now() / 1000);
+  const enc = new TextEncoder();
+  const input =
+    b64url(enc.encode(JSON.stringify({ alg: "EdDSA", kid: env.QW_CREDENTIAL_ID }))) + "." +
+    b64url(enc.encode(JSON.stringify({ iss: env.QW_DEVELOPER_ID, sub: env.QW_PROJECT_ID, iat: now - 30, exp: now + 900 })));
+  const sig = await crypto.subtle.sign("Ed25519", key, enc.encode(input));
+  return input + "." + b64url(sig);
+}
+async function qweather(env, path) {
+  const jwt = await qweatherJWT(env);
+  return fetchJSON(`https://${env.QW_HOST}${path}`, { Authorization: `Bearer ${jwt}` });
+}
+
+// ---------- 各源抓取与归一化 ----------
+// 统一结构: { current:{source,condition,temp,feelsLike,humidity,windKmh,rainProb},
+//             hourly: Map<epochHour,{source,condition,temp,rainProb}>,
+//             daily: Map<dateStr,{source,condition,tmax,tmin,rainProb}> }
+const hourEpoch = (ms) => Math.floor(ms / 3600000) * 3600;
+
+async function srcQweather(env, lat, lon, locKey) {
+  const [cur, hourly, daily, warning, minutely] = await Promise.all([
+    cachedJSON("qweather", `current:${locKey}`, () => qweather(env, `/weather/v1/current/${lat}/${lon}?lang=zh`)),
+    cachedJSON("qweather", `hourly:${locKey}`, () => qweather(env, `/weather/v1/hourly/${lat}/${lon}?hours=48&lang=zh&localTime=true`)),
+    cachedJSON("qweather", `daily:${locKey}`, () => qweather(env, `/weather/v1/daily/${lat}/${lon}?days=7&lang=zh&localTime=true`)),
+    cachedJSON("qweather", `warning:${locKey}`, () => qweather(env, `/weatheralert/v1/current/${lat}/${lon}?lang=zh&localTime=true`)).catch(() => null),
+    cachedJSON("qweather", `minutely:${locKey}`, () => qweather(env, `/v7/minutely/5m?location=${lon},${lat}&lang=zh`)).catch(() => null),
+  ]);
+  const out = { hourly: new Map(), daily: new Map() };
+  out.current = {
+    source: "和风", condition: norm(cur.condition.text), temp: round1(cur.temperature.value),
+    feelsLike: cur.feelsLike ? round1(cur.feelsLike.value) : null,
+    humidity: cur.humidity != null ? Math.round(cur.humidity * 100) : null,
+    windKmh: cur.wind ? Math.round(cur.wind.speed.value * 3.6) : null, rainProb: null,
+  };
+  for (const h of hourly.hours || []) {
+    out.hourly.set(hourEpoch(Date.parse(h.forecastTime)), {
+      source: "和风", condition: norm(h.condition.text), temp: round1(h.temperature.value),
+      rainProb: h.precipitation?.probability != null ? Math.round(h.precipitation.probability * 100) : null,
+    });
+  }
+  for (const d of daily.days || []) {
+    const date = (d.forecastStartTime || d.forecastDate || d.date || "").slice(0, 10);
+    if (!date) continue;
+    out.daily.set(date, {
+      source: "和风", condition: norm(d.daytime.condition.text),
+      tmax: round1(d.temperatureMax.value), tmin: round1(d.temperatureMin.value),
+      rainProb: d.daytime.precipitation?.probability != null ? Math.round(d.daytime.precipitation.probability * 100) : null,
+    });
+  }
+  out.warnings = (warning?.alerts || warning?.warnings || []).map((a) => ({
+    title: a.headline || a.title || "", sender: a.senderName || "",
+    level: ({blue:"蓝色",yellow:"黄色",orange:"橙色",red:"红色"})[a.color?.code] || a.color?.text || "", type: a.eventType?.name || a.typeName || "",
+    text: a.description || a.text || "", expireAt: a.expireTime || a.endTime || null,
+  }));
+  out.minutelySummary = minutely?.summary || null;
+  return out;
+}
+
+async function srcCaiyun(env, lat, lon, locKey) {
+  const d = await cachedJSON("caiyun", `weather:${locKey}`, () =>
+    fetchJSON(`https://api.caiyunapp.com/v2.6/${env.CAIYUN_TOKEN}/${lon},${lat}/weather.json?hourlysteps=72&dailysteps=7`));
+  const r = d.result;
+  const out = { hourly: new Map(), daily: new Map() };
+  out.current = {
+    source: "彩云", condition: SKY[r.realtime.skycon] || r.realtime.skycon,
+    temp: round1(r.realtime.temperature),
+    feelsLike: round1(r.realtime.apparent_temperature),
+    humidity: r.realtime.humidity != null ? Math.round(r.realtime.humidity * 100) : null,
+    windKmh: r.realtime.wind ? Math.round(r.realtime.wind.speed) : null, rainProb: null,
+  };
+  const sky = {}, tmp = {}, prb = {};
+  for (const x of r.hourly.skycon) sky[hourEpoch(Date.parse(x.datetime))] = x.value;
+  for (const x of r.hourly.temperature) tmp[hourEpoch(Date.parse(x.datetime))] = x.value;
+  for (const x of r.hourly.precipitation) prb[hourEpoch(Date.parse(x.datetime))] = x.probability;
+  for (const t of Object.keys(sky)) {
+    out.hourly.set(Number(t), {
+      source: "彩云", condition: SKY[sky[t]] || sky[t], temp: round1(tmp[t]),
+      rainProb: prb[t] != null ? Math.round(prb[t]) : null,
+    });
+  }
+  r.daily.skycon.forEach((x, i) => {
+    const date = x.date.slice(0, 10);
+    out.daily.set(date, {
+      source: "彩云", condition: SKY[x.value] || x.value,
+      tmax: round1(r.daily.temperature[i].max), tmin: round1(r.daily.temperature[i].min),
+      rainProb: r.daily.precipitation[i]?.probability != null
+        ? Math.round(r.daily.precipitation[i].probability * 100) : null,
+    });
+  });
+  return out;
+}
+
+async function srcSeniverse(env, lat, lon, locKey) {
+  const base = "https://api.seniverse.com/v3/weather";
+  const q = `key=${env.SENIVERSE_KEY}&location=${lat}:${lon}&language=zh-Hans&unit=c`;
+  const [now, daily] = await Promise.all([
+    cachedJSON("seniverse", `now:${locKey}`, () => fetchJSON(`${base}/now.json?${q}`)),
+    cachedJSON("seniverse", `daily:${locKey}`, () => fetchJSON(`${base}/daily.json?${q}&start=0&days=3`)),
+  ]);
+  const out = { hourly: new Map(), daily: new Map() };
+  const n = now.results[0].now;
+  out.current = {
+    source: "心知", condition: norm(n.text), temp: round1(parseFloat(n.temperature)),
+    feelsLike: null, humidity: null, windKmh: null, rainProb: null,
+  };
+  for (const d of daily.results[0].daily) {
+    out.daily.set(d.date, {
+      source: "心知", condition: norm(d.text_day),
+      tmax: parseFloat(d.high), tmin: parseFloat(d.low),
+      rainProb: d.precip ? Math.round(parseFloat(d.precip) * 100) : 0,
+    });
+  }
+  return out;
+}
+
+async function srcOpenMeteo(lat, lon, locKey) {
+  const models = MODELS.map(([m]) => m).join(",");
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    `&hourly=weather_code,temperature_2m,precipitation_probability` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
+    `&timezone=auto&forecast_days=7&timeformat=unixtime&models=${models}`;
+  const d = await cachedJSON("openmeteo", `forecast:${locKey}`, () => fetchJSON(url));
+  const outs = {};
+  for (const [m, name] of MODELS) {
+    const out = { hourly: new Map(), daily: new Map() };
+    const h = d.hourly;
+    h.time.forEach((t, i) => {
+      const code = h[`weather_code_${m}`]?.[i];
+      if (code == null) return;
+      out.hourly.set(t, {
+        source: name, condition: WMO[code] || "未知",
+        temp: round1(h[`temperature_2m_${m}`][i]),
+        rainProb: h[`precipitation_probability_${m}`]?.[i] ?? null,
+      });
+    });
+    const dy = d.daily, offset = d.utc_offset_seconds || 0;
+    dy.time.forEach((t, i) => {
+      const code = dy[`weather_code_${m}`]?.[i];
+      if (code == null) return;
+      const date = new Date((t + offset) * 1000).toISOString().slice(0, 10);
+      out.daily.set(date, {
+        source: name, condition: WMO[code] || "未知",
+        tmax: round1(dy[`temperature_2m_max_${m}`][i]), tmin: round1(dy[`temperature_2m_min_${m}`][i]),
+        rainProb: dy[`precipitation_probability_max_${m}`]?.[i] ?? null,
+      });
+    });
+    outs[name] = out;
+  }
+  return { outs, timezone: d.timezone, utcOffsetSeconds: d.utc_offset_seconds };
+}
+
+async function srcMET(lat, lon, locKey, utcOffsetSeconds) {
+  const d = await cachedJSON("met", `compact:${locKey}`, () => fetchJSON(
+    `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`,
+    { "User-Agent": "naiwa-weather/1.0 suxiami@muse.ai" }));
+  const out = { hourly: new Map(), daily: new Map() };
+  const offset = utcOffsetSeconds ?? 8 * 3600;
+  const byDate = {};
+  for (const t of d.properties.timeseries) {
+    const epoch = Math.floor(Date.parse(t.time) / 1000);
+    const det = t.data.instant.details;
+    const sym = (t.data.next_1_hours || t.data.next_6_hours || {}).summary?.symbol_code?.split("_")[0];
+    if (sym) {
+      out.hourly.set(epoch, {
+        source: "MET", condition: MET[sym] || sym,
+        temp: round1(det.air_temperature), rainProb: null,
+      });
+    }
+    const local = new Date((epoch + offset) * 1000);
+    const date = local.toISOString().slice(0, 10);
+    const bucket = (byDate[date] ||= { temps: [], symbols: [] });
+    bucket.temps.push(det.air_temperature);
+    const sym6 = t.data.next_6_hours?.summary?.symbol_code?.split("_")[0];
+    if (sym6 && local.getUTCHours() >= 6 && local.getUTCHours() <= 18) bucket.symbols.push(sym6);
+    if (!out.current) {
+      out.current = {
+        source: "MET", condition: sym ? (MET[sym] || sym) : "未知",
+        temp: round1(det.air_temperature), feelsLike: null,
+        humidity: det.relative_humidity != null ? Math.round(det.relative_humidity) : null,
+        windKmh: det.wind_speed != null ? Math.round(det.wind_speed * 3.6) : null, rainProb: null,
+      };
+    }
+  }
+  for (const [date, b] of Object.entries(byDate)) {
+    const mode = b.symbols.sort((a, c) =>
+      b.symbols.filter((x) => x === c).length - b.symbols.filter((x) => x === a).length)[0];
+    out.daily.set(date, {
+      source: "MET", condition: mode ? (MET[mode] || mode) : "未知",
+      tmax: round1(Math.max(...b.temps)), tmin: round1(Math.min(...b.temps)), rainProb: null,
+    });
+  }
+  return out;
+}
+
+// ---------- 聚合 ----------
+async function buildWeather(env, lat, lon) {
+  const locKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const status = [];
+  const settled = await Promise.allSettled([
+    srcQweather(env, lat, lon, locKey),
+    srcCaiyun(env, lat, lon, locKey),
+    srcSeniverse(env, lat, lon, locKey),
+    srcOpenMeteo(lat, lon, locKey),
+  ]);
+  const perSource = {};
+  let timezone = "Asia/Shanghai", utcOffsetSeconds = 8 * 3600;
+  const names = ["和风", "彩云", "心知"];
+  settled.forEach((r, i) => {
+    if (i < 3) {
+      if (r.status === "fulfilled") { perSource[names[i]] = r.value; status.push({ source: names[i], ok: true }); }
+      else status.push({ source: names[i], ok: false, error: String(r.reason).slice(0, 80) });
+    } else if (r.status === "fulfilled") {
+      timezone = r.value.timezone || timezone;
+      utcOffsetSeconds = r.value.utcOffsetSeconds ?? utcOffsetSeconds;
+      for (const [name, out] of Object.entries(r.value.outs)) {
+        perSource[name] = out; status.push({ source: name, ok: true });
+      }
+    } else {
+      for (const [, name] of MODELS) status.push({ source: name, ok: false, error: String(r.reason).slice(0, 80) });
+    }
+  });
+  try {
+    perSource["MET"] = await srcMET(lat, lon, locKey, utcOffsetSeconds);
+    status.push({ source: "MET", ok: true });
+  } catch (e) {
+    status.push({ source: "MET", ok: false, error: String(e).slice(0, 80) });
+  }
+  sortSources(status);
+
+  const sources = Object.values(perSource);
+  // 当前
+  const curRows = sortSources(sources.map((s) => s.current).filter(Boolean));
+  const curVote = vote(curRows);
+  const current = {
+    condition: curVote.condition, votes: curVote.votes, voteDetail: curVote.voteDetail,
+    temp: round1(median(curRows.map((r) => r.temp))),
+    feelsLike: round1(median(curRows.map((r) => r.feelsLike))),
+    humidity: median(curRows.map((r) => r.humidity)) != null
+      ? Math.round(median(curRows.map((r) => r.humidity))) : null,
+    windKmh: median(curRows.map((r) => r.windKmh)) != null
+      ? Math.round(median(curRows.map((r) => r.windKmh))) : null,
+    sources: curRows.map(({ source, condition, temp, rainProb }) => ({ source, condition, temp, rainProb })),
+  };
+  // 逐小时: 当前整点起 48 小时
+  const startHour = Math.floor(Date.now() / 3600000) * 3600;
+  const hourly = [];
+  for (let i = 0; i < 48; i++) {
+    const t = startHour + i * 3600;
+    const rows = sortSources(sources.map((s) => s.hourly.get(t)).filter(Boolean));
+    if (!rows.length) continue;
+    const v = vote(rows);
+    const temps = rows.map((r) => r.temp).filter((x) => x != null);
+    const probs = rows.map((r) => r.rainProb).filter((x) => x != null);
+    hourly.push({
+      time: t, condition: v.condition, votes: v.votes, voteDetail: v.voteDetail,
+      temp: round1(median(temps)),
+      tempRange: temps.length ? [round1(Math.min(...temps)), round1(Math.max(...temps))] : null,
+      rainProb: probs.length ? Math.round(median(probs)) : null,
+      rainProbMax: probs.length ? Math.max(...probs) : null,
+      sources: rows,
+    });
+  }
+  // 逐日: 今天起 7 天 (当地日期)
+  const todayLocal = new Date(Date.now() + utcOffsetSeconds * 1000);
+  const daily = [];
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(todayLocal.getTime() + i * 86400000).toISOString().slice(0, 10);
+    const rows = sortSources(sources.map((s) => s.daily.get(date)).filter(Boolean));
+    if (!rows.length) continue;
+    const v = vote(rows);
+    const probs = rows.map((r) => r.rainProb).filter((x) => x != null);
+    daily.push({
+      date, condition: v.condition, votes: v.votes, voteDetail: v.voteDetail,
+      tmax: round1(median(rows.map((r) => r.tmax))),
+      tmin: round1(median(rows.map((r) => r.tmin))),
+      rainProb: probs.length ? Math.round(median(probs)) : null,
+      sources: rows,
+    });
+  }
+  return {
+    updatedAt: new Date().toISOString(), timezone, utcOffsetSeconds,
+    location: { lat, lon }, current, hourly, daily,
+    warnings: perSource["和风"]?.warnings || [],
+    minutelySummary: perSource["和风"]?.minutelySummary || null,
+    sourceStatus: status,
+  };
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/health") {
+      return Response.json({ ok: true });
+    }
+    if (url.pathname !== "/weather") {
+      return Response.json({ error: "not found" }, { status: 404 });
+    }
+    if (!env.API_TOKEN || request.headers.get("X-Api-Token") !== env.API_TOKEN) {
+      return Response.json({ error: "unauthorized" }, { status: 401 });
+    }
+    const lat = parseFloat(url.searchParams.get("lat"));
+    const lon = parseFloat(url.searchParams.get("lon"));
+    if (isNaN(lat) || isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      return Response.json({ error: "bad lat/lon" }, { status: 400 });
+    }
+    try {
+      return Response.json(await buildWeather(env, lat, lon));
+    } catch (e) {
+      return Response.json({ error: String(e).slice(0, 200) }, { status: 502 });
+    }
+  },
+};
