@@ -1,72 +1,54 @@
 # 奶娃天气
 
-多源共识天气:原生 iOS App(SwiftUI + WidgetKit 小组件)+ Cloudflare Worker 接口。
-9 个数据源每家一票投票算共识:和风、彩云、GRAPES 中国气象局、心知(国内源显示在前)、
-ECMWF、GFS、ICON、GSM 日本、MET 挪威。跟随定位,逐小时/逐日共识,点开看各源明细。
+自己写着玩的天气 App，主要是受不了一家预报一个说法，干脆把几家都拉过来投票。
 
-App 里没有任何数据源密钥,只调 Worker 接口;密钥全部存在 Worker 的加密变量里,
-接口用访问令牌校验。只给自己一个人用,IPA 未签名,自己用证书签。
+现在接了 9 个源：和风、彩云、心知、GRAPES、ECMWF、GFS、ICON、GSM、MET。
+逐小时和逐日都按多数意见算，点开也能看每一家到底报了什么，分歧大的时候心里有数。
 
-## 架构
+## 怎么跑的
 
-```
-iOS App / 小组件 --(X-Api-Token)--> Cloudflare Worker --+--> 和风 (JWT Ed25519)
-                                                        +--> 彩云
-                                                        +--> 心知
-                                                        +--> Open-Meteo 五模型
-                                                        +--> MET 挪威
-```
+App 本身不存任何密钥，只请求我自己的 Cloudflare Worker，密钥都在 Worker 那边。
+接口带个令牌校验，免得被别人白嫖额度。缓存按各家免费额度来的，彩云一小时刷一次，
+其他的半小时，挂了就先拿旧数据顶着。
 
-Worker 按各家免费额度保守缓存:彩云 1 小时,其余 30 分钟;刷新失败用
-6 小时内旧缓存兜底,失败后 15 分钟退避。
+接口就一个：`GET /weather?lat=..&lon=..`，请求头带 `X-Api-Token`。
+返回当前、未来 48 小时、未来 7 天，还有预警和分钟级降水。
 
-接口:`GET /weather?lat=25.07&lon=117.02`,请求头 `X-Api-Token: <令牌>`。
-返回当前/逐小时 48h/逐日 7 天共识与各源明细、预警、分钟降水摘要、数据源状态。
-
-## 部署 Worker
+## 部署
 
 ```bash
 cd worker
 npm install
 npx wrangler login
-# 逐个设置密钥(值不会进仓库):
-npx wrangler secret put API_TOKEN          # 自己定一个长随机串,App 里填同一个
-npx wrangler secret put CAIYUN_TOKEN       # 彩云 token
-npx wrangler secret put SENIVERSE_KEY      # 心知私钥
-npx wrangler secret put QW_PRIVATE_KEY     # 和风 Ed25519 私钥 PEM 全文
-npx wrangler secret put QW_HOST            # 和风 API Host
-npx wrangler secret put QW_DEVELOPER_ID    # 和风开发者 ID
-npx wrangler secret put QW_PROJECT_ID      # 和风项目 ID
-npx wrangler secret put QW_CREDENTIAL_ID   # 和风 JWT 凭据 ID
+npx wrangler secret put API_TOKEN
+npx wrangler secret put CAIYUN_TOKEN
+npx wrangler secret put SENIVERSE_KEY
+npx wrangler secret put QW_PRIVATE_KEY
+npx wrangler secret put QW_HOST
+npx wrangler secret put QW_DEVELOPER_ID
+npx wrangler secret put QW_PROJECT_ID
+npx wrangler secret put QW_CREDENTIAL_ID
 npx wrangler deploy
 ```
 
-部署后得到 `https://naiwa-weather.<你的子域>.workers.dev`,这就是 App 里填的接口地址。
+部完把 workers.dev 地址和令牌填进 App 设置里就行。
 
-## 编译 IPA
+## 编译
 
-推代码到 GitHub 后,Actions 用 macOS runner 自动编译未签名 IPA,
-在仓库 Actions 页下载 artifact `NaiwaWeather-unsigned-ipa`。
-也可以在 Actions 页手动 Run workflow。
-
-本地编译(需要 Mac + Xcode):
+推到 GitHub 后 Actions 会自动用 macOS 机器编一个未签名的 IPA，
+在 Actions 页面下载 artifact。本地有 Mac 的话：
 
 ```bash
 brew install xcodegen
-python3 scripts/make_icon.py ios/NaiwaWeather/Assets.xcassets/AppIcon.appiconset/AppIcon.png
 cd ios && xcodegen generate && open NaiwaWeather.xcodeproj
 ```
 
-## 签名安装
+## 安装
 
-IPA 未签名,用自己的证书签:AltStore / SideStore / 爱思助手 / 自签工具均可。
-Bundle ID `com.suxiami.naiwaweather`,小组件 `com.suxiami.naiwaweather.widget`,
-App Group `group.com.suxiami.naiwaweather`(App 与小组件共享设置和缓存,
-签名时描述文件需包含该 App Group;若签名工具不支持,小组件将读不到令牌)。
+IPA 没签名，自己拿证书签一下。Bundle ID 是 `com.suxiami.naiwaweather`，
+小组件和主 App 靠 App Group `group.com.suxiami.naiwaweather` 共享设置，
+签名的时候记得带上，不然小组件读不到令牌，就是个摆设。
 
-装好后打开 App,在设置里填接口地址和访问令牌,允许定位即可。
-桌面长按添加「奶娃天气」小组件(小/中/大三档)。
+装好允许定位，桌面长按加小组件，完事。
 
-## 数据来源
-
-和风天气、彩云天气、心知天气、Open-Meteo(ECMWF/GFS/ICON/GRAPES/GSM)、MET Norway。
+数据来源：和风天气、彩云天气、心知天气、Open-Meteo、MET Norway。
