@@ -52,7 +52,7 @@ struct SettingsView: View {
                                 : "exclamationmark.triangle.fill"
                         )
                         .font(.subheadline)
-                        .foregroundStyle(testSucceeded == true ? .green : .orange)
+                        .foregroundStyle(testSucceeded == true ? Color.green : Color.orange)
                     }
                 } footer: {
                     Text("测试会用当前填写的地址和令牌（未保存也可以测），按最后坐标或龙岩新罗请求一次 /weather。")

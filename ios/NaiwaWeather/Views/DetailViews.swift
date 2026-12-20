@@ -15,7 +15,7 @@ struct HourlyDetailView: View {
                         Image(systemName: WeatherStyle.symbolName(
                             condition: hour.condition,
                             isNight: WeatherStyle.isNight(
-                                hour: WeatherStyle.hourOfDay(
+                                hour: WeatherFormat.hourOfDay(
                                     unixTime: hour.time,
                                     utcOffsetSeconds: utcOffsetSeconds
                                 )
