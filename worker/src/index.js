@@ -127,12 +127,15 @@ async function qweather(env, path) {
 const hourEpoch = (ms) => Math.floor(ms / 3600000) * 3600;
 
 async function srcQweather(env, lat, lon, locKey) {
-  const [cur, hourly, daily, warning, minutely] = await Promise.all([
+  const [cur, hourly, daily, warning, minutely, air, indices] = await Promise.all([
     cachedJSON("qweather", `current:${locKey}`, () => qweather(env, `/weather/v1/current/${lat}/${lon}?lang=zh`)),
     cachedJSON("qweather", `hourly:${locKey}`, () => qweather(env, `/weather/v1/hourly/${lat}/${lon}?hours=48&lang=zh&localTime=true`)),
     cachedJSON("qweather", `daily:${locKey}`, () => qweather(env, `/weather/v1/daily/${lat}/${lon}?days=7&lang=zh&localTime=true`)),
     cachedJSON("qweather", `warning:${locKey}`, () => qweather(env, `/weatheralert/v1/current/${lat}/${lon}?lang=zh&localTime=true`)).catch(() => null),
     cachedJSON("qweather", `minutely:${locKey}`, () => qweather(env, `/v7/minutely/5m?location=${lon},${lat}&lang=zh`)).catch(() => null),
+    // 空气质量/生活指数各多一次调用, 30 分钟缓存; 每月约 2*48*30=2880 次, 远低于基础组 5 万免费额度
+    cachedJSON("qweather", `air:${locKey}`, () => qweather(env, `/airquality/v1/current/${lat}/${lon}?lang=zh`)).catch(() => null),
+    cachedJSON("qweather", `indices:${locKey}`, () => qweather(env, `/v7/indices/1d?type=0&location=${lon},${lat}&lang=zh`)).catch(() => null),
   ]);
   const out = { hourly: new Map(), daily: new Map() };
   out.current = {
@@ -140,6 +143,17 @@ async function srcQweather(env, lat, lon, locKey) {
     feelsLike: cur.feelsLike ? round1(cur.feelsLike.value) : null,
     humidity: cur.humidity != null ? Math.round(cur.humidity * 100) : null,
     windKmh: cur.wind ? Math.round(cur.wind.speed.value * 3.6) : null, rainProb: null,
+  };
+  out.extras = {
+    pressure: cur.pressure ? Math.round(cur.pressure.value) : null,
+    visibilityKm: cur.visibility ? round1(cur.visibility.value / 1000) : null,
+    dewPoint: cur.dewPoint ? round1(cur.dewPoint.value) : null,
+    uvIndex: cur.uvIndex ?? null,
+    cloudCover: cur.cloudCover != null ? Math.round(cur.cloudCover * 100) : null,
+    windDirDegree: cur.wind?.direction?.degree ?? null,
+    windScale: cur.wind?.scale ?? null,
+    windGustKmh: cur.windGust ? Math.round(cur.windGust.value * 3.6) : null,
+    precipMm: cur.precipitation?.amount ? round1(cur.precipitation.amount.value) : null,
   };
   for (const h of hourly.hours || []) {
     out.hourly.set(hourEpoch(Date.parse(h.forecastTime)), {
@@ -152,6 +166,9 @@ async function srcQweather(env, lat, lon, locKey) {
     if (!date) continue;
     out.daily.set(date, {
       source: "和风", condition: norm(d.daytime.condition.text),
+      sunrise: d.astro?.sunrise || null, sunset: d.astro?.sunset || null,
+      moonrise: d.astro?.moonrise || null, moonset: d.astro?.moonset || null,
+      moonPhase: d.astro?.moonPhase || null, uvMax: d.uvIndexMax ?? null,
       tmax: round1(d.temperatureMax.value), tmin: round1(d.temperatureMin.value),
       rainProb: d.daytime.precipitation?.probability != null ? Math.round(d.daytime.precipitation.probability * 100) : null,
     });
@@ -162,6 +179,21 @@ async function srcQweather(env, lat, lon, locKey) {
     text: a.description || a.text || "", expireAt: a.expireTime || a.endTime || null,
   }));
   out.minutelySummary = minutely?.summary || null;
+  out.minutely = (minutely?.minutely || []).map((m) => ({
+    time: Math.floor(Date.parse(m.fxTime) / 1000), precip: parseFloat(m.precip) || 0, type: m.type || "",
+  }));
+  const idx = air?.indexes?.[0];
+  out.airQuality = idx ? {
+    aqi: idx.aqi, category: idx.category, level: idx.level,
+    primaryPollutant: idx.primaryPollutant?.name || null,
+    advice: idx.health?.advice?.generalPopulation || null,
+    pollutants: (air.pollutants || []).map((x) => ({
+      name: x.name, value: x.concentration?.value ?? null, unit: x.concentration?.unit || "",
+    })),
+  } : null;
+  out.indices = (indices?.daily || []).map((x) => ({
+    name: x.name, category: x.category, level: x.level, text: x.text,
+  }));
   return out;
 }
 
@@ -383,7 +415,13 @@ async function buildWeather(env, lat, lon) {
       tmax: round1(median(rows.map((r) => r.tmax))),
       tmin: round1(median(rows.map((r) => r.tmin))),
       rainProb: probs.length ? Math.round(median(probs)) : null,
-      sources: rows,
+      sunrise: rows.find((r) => r.sunrise)?.sunrise || null,
+      sunset: rows.find((r) => r.sunset)?.sunset || null,
+      moonrise: rows.find((r) => r.moonrise)?.moonrise || null,
+      moonset: rows.find((r) => r.moonset)?.moonset || null,
+      moonPhase: rows.find((r) => r.moonPhase)?.moonPhase || null,
+      uvMax: rows.find((r) => r.uvMax != null)?.uvMax ?? null,
+      sources: rows.map(({ sunrise, sunset, moonrise, moonset, moonPhase, uvMax, ...rest }) => rest),
     });
   }
   return {
@@ -391,6 +429,10 @@ async function buildWeather(env, lat, lon) {
     location: { lat, lon }, current, hourly, daily,
     warnings: perSource["和风"]?.warnings || [],
     minutelySummary: perSource["和风"]?.minutelySummary || null,
+    minutely: perSource["和风"]?.minutely || [],
+    extras: perSource["和风"]?.extras || null,
+    airQuality: perSource["和风"]?.airQuality || null,
+    indices: perSource["和风"]?.indices || [],
     sourceStatus: status,
   };
 }
@@ -400,6 +442,23 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/health") {
       return Response.json({ ok: true });
+    }
+    if (url.pathname === "/geocode") {
+      if (!env.API_TOKEN || request.headers.get("X-Api-Token") !== env.API_TOKEN) {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      const q = (url.searchParams.get("q") || "").trim();
+      if (!q) return Response.json({ results: [] });
+      try {
+        const d = await cachedJSON("openmeteo", `geo:${q.toLowerCase()}`, () =>
+          fetchJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=zh&format=json`));
+        return Response.json({ results: (d.results || []).map((r) => ({
+          name: r.name, admin1: r.admin1 || "", country: r.country || "",
+          lat: r.latitude, lon: r.longitude, timezone: r.timezone || "",
+        })) });
+      } catch (e) {
+        return Response.json({ error: String(e).slice(0, 200) }, { status: 502 });
+      }
     }
     if (url.pathname !== "/weather") {
       return Response.json({ error: "not found" }, { status: 404 });

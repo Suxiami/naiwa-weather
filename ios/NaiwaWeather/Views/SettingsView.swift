@@ -11,6 +11,11 @@ struct SettingsView: View {
     @State private var isTesting = false
     @State private var testResult: String?
     @State private var testSucceeded: Bool?
+    @State private var useFahrenheit = SharedStore.useFahrenheit
+    @State private var useMph = SharedStore.useMph
+    @State private var refreshMinutes = SharedStore.refreshMinutes
+    @State private var hapticsEnabled = SharedStore.hapticsEnabled
+    @State private var effectsEnabled = SharedStore.effectsEnabled
 
     var body: some View {
         NavigationStack {
@@ -28,6 +33,32 @@ struct SettingsView: View {
                     Text("天气接口")
                 } footer: {
                     Text("App 只调用你自己的 Cloudflare Worker 接口，不保存任何数据源密钥。地址和令牌保存在 App Group 共享存储里，小组件共用同一份。")
+                }
+
+                Section("显示") {
+                    Picker("温度单位", selection: $useFahrenheit) {
+                        Text("摄氏 °C").tag(false)
+                        Text("华氏 °F").tag(true)
+                    }
+                    Picker("风速单位", selection: $useMph) {
+                        Text("km/h").tag(false)
+                        Text("mph").tag(true)
+                    }
+                    Toggle("动态天气背景", isOn: $effectsEnabled)
+                    Toggle("触感反馈", isOn: $hapticsEnabled)
+                }
+
+                Section {
+                    Picker("回前台刷新间隔", selection: $refreshMinutes) {
+                        Text("10 分钟").tag(10)
+                        Text("15 分钟").tag(15)
+                        Text("30 分钟").tag(30)
+                        Text("60 分钟").tag(60)
+                    }
+                } header: {
+                    Text("刷新")
+                } footer: {
+                    Text("接口在服务端有缓存（彩云 1 小时、其余 30 分钟），刷太勤也不会更新得更快，还费额度。")
                 }
 
                 Section {
@@ -79,6 +110,11 @@ struct SettingsView: View {
 
     private func save() {
         SharedStore.saveConfiguration(baseURL: baseURL, token: token)
+        SharedStore.useFahrenheit = useFahrenheit
+        SharedStore.useMph = useMph
+        SharedStore.refreshMinutes = refreshMinutes
+        SharedStore.hapticsEnabled = hapticsEnabled
+        SharedStore.effectsEnabled = effectsEnabled
         onSaved()
         dismiss()
     }

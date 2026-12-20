@@ -47,11 +47,26 @@ enum WeatherStyle {
     }
 
     static func isNight(hour: Int) -> Bool {
-        hour < 6 || hour >= 19
+        // 冬天 17 点多就日落了, 18 点按夜晚算; 有日出日落数据时优先用 isNight(at:response:)
+        hour < 6 || hour >= 18
+    }
+
+    /// 按当天日出日落判断某时刻是不是夜晚; 没数据时退回按小时估。
+    static func isNight(at date: Date, response: WeatherResponse?) -> Bool {
+        if let today = response?.daily?.first,
+           let sunrise = WeatherFormat.parseISO8601(today.sunrise),
+           let sunset = WeatherFormat.parseISO8601(today.sunset) {
+            return date < sunrise || date >= sunset
+        }
+        return isNight(hour: localHour(for: date, utcOffsetSeconds: response?.utcOffsetSeconds))
+    }
+
+    static func isNight(unixTime: Int64, response: WeatherResponse?) -> Bool {
+        isNight(at: Date(timeIntervalSince1970: TimeInterval(unixTime)), response: response)
     }
 
     static func isDawnOrDusk(hour: Int) -> Bool {
-        (6..<8).contains(hour) || (17..<19).contains(hour)
+        (6..<8).contains(hour) || (16..<18).contains(hour)
     }
 
     // MARK: - 天空渐变
@@ -178,16 +193,36 @@ enum WeatherStyle {
 // MARK: - 格式化
 
 enum WeatherFormat {
+    /// 摄氏转当前单位
+    static func converted(_ celsius: Double) -> Double {
+        SharedStore.useFahrenheit ? celsius * 9 / 5 + 32 : celsius
+    }
+
     /// "12°"，无数据 "--°"
     static func temp(_ value: Double?) -> String {
         guard let value else { return "--°" }
-        return "\(Int(value.rounded()))°"
+        return "\(Int(converted(value).rounded()))°"
     }
 
     /// "12"（不带度号），无数据 "--"
     static func tempValue(_ value: Double?) -> String {
         guard let value else { return "--" }
-        return "\(Int(value.rounded()))"
+        return "\(Int(converted(value).rounded()))"
+    }
+
+    static func wind(_ kmh: Double?) -> String {
+        guard let kmh else { return "--" }
+        if SharedStore.useMph {
+            return "\(Int((kmh * 0.621371).rounded())) mph"
+        }
+        return "\(Int(kmh.rounded())) km/h"
+    }
+
+    static func windDirectionName(degree: Double?) -> String {
+        guard let degree else { return "--" }
+        let names = ["北风", "东北风", "东风", "东南风", "南风", "西南风", "西风", "西北风"]
+        let idx = Int(((degree.truncatingRemainder(dividingBy: 360) + 360 + 22.5) / 45)) % 8
+        return names[idx]
     }
 
     /// 降雨概率 "20%"，无数据 "--"

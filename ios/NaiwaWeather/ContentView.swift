@@ -8,29 +8,41 @@ struct ContentView: View {
     @State private var didGuideToSettings = false
     @State private var selectedHour: HourlyWeather?
     @State private var selectedDay: DailyWeather?
+    @State private var showCities = false
 
     var body: some View {
         NavigationStack {
             ZStack {
                 WeatherStyle.skyGradient(for: viewModel.response)
                     .ignoresSafeArea()
+                if SharedStore.effectsEnabled, let response = viewModel.response {
+                    WeatherEffectsView(
+                        condition: response.current?.condition,
+                        isNight: WeatherStyle.isNight(at: Date(), response: response)
+                    )
+                }
 
                 ScrollView {
                     VStack(spacing: 16) {
                         if !viewModel.isConfigured {
                             onboardingCard
                         } else if let response = viewModel.response {
-                            header(response: response)
+                            header(response: response).cardAppear(0)
+                            summaryCard(response: response).cardAppear(1)
                             if let warnings = response.warnings, !warnings.isEmpty {
                                 warningsCard(warnings: warnings, response: response)
                             }
                             if let summary = response.minutelySummary, !summary.isEmpty {
                                 minutelyCard(summary: summary)
                             }
-                            metricGrid(response: response)
-                            hourlyCard(response: response)
-                            dailyCard(response: response)
-                            sourceStatusCard(response: response)
+                            commuteCard(response: response).cardAppear(2)
+                            metricGrid(response: response).cardAppear(3)
+                            hourlyCard(response: response).cardAppear(4)
+                            dailyCard(response: response).cardAppear(5)
+                            sunCard(response: response).cardAppear(6)
+                            airCard(response: response).cardAppear(7)
+                            indicesCard(response: response).cardAppear(8)
+                            sourceStatusCard(response: response).cardAppear(9)
                             footer(response: response)
                         } else if viewModel.isLoading {
                             loadingView
@@ -49,6 +61,7 @@ struct ContentView: View {
                 .scrollIndicators(.hidden)
                 .refreshable {
                     await viewModel.refresh(force: true)
+                    Haptics.success()
                 }
             }
             .navigationTitle("")
@@ -56,6 +69,16 @@ struct ContentView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Haptics.tap()
+                        showCities = true
+                    } label: {
+                        Image(systemName: "building.2.fill")
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("城市")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showSettings = true
@@ -78,10 +101,14 @@ struct ContentView: View {
                 Task { await viewModel.configurationDidChange() }
             }
         }
+        .sheet(isPresented: $showCities) {
+            CitySearchView(viewModel: viewModel)
+        }
         .sheet(item: $selectedHour) { hour in
             HourlyDetailView(
                 hour: hour,
-                utcOffsetSeconds: viewModel.response?.utcOffsetSeconds
+                utcOffsetSeconds: viewModel.response?.utcOffsetSeconds,
+                response: viewModel.response
             )
         }
         .sheet(item: $selectedDay) { day in
@@ -207,6 +234,8 @@ struct ContentView: View {
 
             Text(WeatherFormat.temp(current?.temp))
                 .font(.system(size: 104, weight: .thin, design: .rounded))
+                .contentTransition(.numericText())
+                .animation(.spring(response: 0.6, dampingFraction: 0.85), value: current?.temp)
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                 .padding(.leading, 18) // 抵消度号占宽，让数字视觉居中
@@ -302,13 +331,18 @@ struct ContentView: View {
 
     private func minutelyCard(summary: String) -> some View {
         GlassCard(cornerRadius: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "cloud.rain.fill")
-                    .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
-                Text(summary)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white)
-                Spacer()
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "cloud.rain.fill")
+                        .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
+                    Text(summary)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white)
+                    Spacer()
+                }
+                if let points = viewModel.response?.minutely, !points.isEmpty {
+                    MinutelyChartView(points: points, utcOffsetSeconds: viewModel.response?.utcOffsetSeconds)
+                }
             }
             .padding(14)
         }
@@ -334,14 +368,57 @@ struct ContentView: View {
             metricCell(
                 title: "风速",
                 systemImage: "wind",
-                value: current?.windKmh.map { "\(Int($0.rounded())) km/h" } ?? "--"
+                value: WeatherFormat.wind(current?.windKmh)
             )
             metricCell(
                 title: "降雨概率",
                 systemImage: "drop.fill",
                 value: WeatherFormat.percent(rainProb)
             )
+            metricCell(
+                title: "紫外线",
+                systemImage: "sun.max.fill",
+                value: uvText(response: response)
+            )
+            metricCell(
+                title: "气压",
+                systemImage: "gauge.medium",
+                value: response.extras?.pressure.map { "\(Int($0.rounded())) hPa" } ?? "--"
+            )
+            metricCell(
+                title: "能见度",
+                systemImage: "eye.fill",
+                value: response.extras?.visibilityKm.map { "\(Int($0.rounded())) km" } ?? "--"
+            )
+            metricCell(
+                title: "露点",
+                systemImage: "drop.degreesign.fill",
+                value: WeatherFormat.temp(response.extras?.dewPoint)
+            )
+            metricCell(
+                title: "云量",
+                systemImage: "cloud.fill",
+                value: WeatherFormat.percent(response.extras?.cloudCover)
+            )
+            metricCell(
+                title: "降水量",
+                systemImage: "cloud.rain.fill",
+                value: response.extras?.precipMm.map { String(format: "%.1f mm", $0) } ?? "--"
+            )
         }
+    }
+
+    private func uvText(response: WeatherResponse) -> String {
+        guard let uv = response.extras?.uvIndex ?? response.daily?.first?.uvMax else { return "--" }
+        let level: String
+        switch uv {
+        case ..<3: level = "弱"
+        case ..<6: level = "中等"
+        case ..<8: level = "强"
+        case ..<11: level = "很强"
+        default: level = "极强"
+        }
+        return "\(Int(uv.rounded())) \(level)"
     }
 
     private func metricCell(title: String, systemImage: String, value: String) -> some View {
@@ -366,6 +443,9 @@ struct ContentView: View {
         return GlassCard {
             VStack(alignment: .leading, spacing: 12) {
                 CardTitle(text: "逐小时预报", systemImage: "clock.fill")
+                HourlyChartView(hours: hours, utcOffsetSeconds: response.utcOffsetSeconds) { hour in
+                    selectedHour = hour
+                }
                 if hours.isEmpty {
                     Text("暂无逐小时数据")
                         .font(.subheadline)
@@ -376,6 +456,7 @@ struct ContentView: View {
                             ForEach(hours.indices, id: \.self) { index in
                                 let hour = hours[index]
                                 Button {
+                                    Haptics.tap()
                                     selectedHour = hour
                                 } label: {
                                     hourlyColumn(
@@ -397,8 +478,7 @@ struct ContentView: View {
     }
 
     private func hourlyColumn(hour: HourlyWeather, isNow: Bool, utcOffsetSeconds: Int?) -> some View {
-        let hourOfDay = WeatherFormat.hourOfDay(unixTime: hour.time, utcOffsetSeconds: utcOffsetSeconds)
-        let night = WeatherStyle.isNight(hour: hourOfDay)
+        let night = WeatherStyle.isNight(unixTime: hour.time, response: viewModel.response)
         return VStack(spacing: 8) {
             Text(isNow ? "现在" : WeatherFormat.hourLabel(unixTime: hour.time, utcOffsetSeconds: utcOffsetSeconds))
                 .font(.footnote.weight(isNow ? .bold : .medium))
@@ -445,6 +525,7 @@ struct ContentView: View {
                     ForEach(days.indices, id: \.self) { index in
                         let day = days[index]
                         Button {
+                            Haptics.tap()
                             selectedDay = day
                         } label: {
                             dailyRow(
@@ -593,5 +674,192 @@ struct ContentView: View {
         .foregroundStyle(.white.opacity(0.6))
         .multilineTextAlignment(.center)
         .padding(.top, 4)
+    }
+
+    // MARK: - 一句话总结 / 穿衣
+
+    private func summaryCard(response: WeatherResponse) -> some View {
+        let clothing = WeatherInsights.clothing(response: response)
+        return GlassCard(cornerRadius: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(WeatherInsights.summary(response: response), systemImage: "sparkles")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                Divider().overlay(Color.white.opacity(0.18))
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "tshirt.fill").foregroundStyle(.yellow)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("穿衣：\(clothing.title)")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        if !clothing.detail.isEmpty {
+                            Text(clothing.detail)
+                                .font(.footnote).foregroundStyle(.white.opacity(0.85))
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: - 上下班
+
+    @ViewBuilder
+    private func commuteCard(response: WeatherResponse) -> some View {
+        let slots = WeatherInsights.commuteSlots()
+        if !slots.isEmpty {
+            GlassCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    CardTitle(text: "上下班天气", systemImage: "briefcase.fill")
+                    ForEach(slots) { slot in
+                        let hour = WeatherInsights.slotWeather(slot: slot, response: response)
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(slot.name).font(.subheadline.weight(.medium)).foregroundStyle(.white)
+                                Text(slot.range).font(.caption).foregroundStyle(.white.opacity(0.7))
+                            }
+                            .frame(width: 96, alignment: .leading)
+                            if let hour {
+                                Image(systemName: WeatherStyle.symbolName(
+                                    condition: hour.condition,
+                                    isNight: WeatherStyle.isNight(unixTime: hour.time, response: response)))
+                                    .foregroundStyle(WeatherStyle.symbolColor(
+                                        condition: hour.condition,
+                                        isNight: WeatherStyle.isNight(unixTime: hour.time, response: response)))
+                                    .frame(width: 26)
+                                Text(hour.condition ?? "--").font(.subheadline).foregroundStyle(.white)
+                                Spacer()
+                                Text(WeatherFormat.temp(hour.temp))
+                                    .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
+                                if (hour.rainProb ?? 0) >= 30 {
+                                    Label(WeatherFormat.percent(hour.rainProb), systemImage: "umbrella.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
+                                }
+                            } else {
+                                Text("已过 / 暂无").font(.subheadline).foregroundStyle(.white.opacity(0.6))
+                                Spacer()
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    // MARK: - 日出日落 / 风向
+
+    private func sunCard(response: WeatherResponse) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 12) {
+                CardTitle(text: "日出日落", systemImage: "sun.horizon.fill")
+                SunArcView(today: response.daily?.first, utcOffsetSeconds: response.utcOffsetSeconds)
+                Divider().overlay(Color.white.opacity(0.18))
+                CardTitle(text: "风向风力", systemImage: "wind")
+                WindCompassView(
+                    degree: response.extras?.windDirDegree,
+                    scale: response.extras?.windScale,
+                    gustKmh: response.extras?.windGustKmh
+                )
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: - 空气质量
+
+    @ViewBuilder
+    private func airCard(response: WeatherResponse) -> some View {
+        if let air = response.airQuality, let aqi = air.aqi {
+            GlassCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    CardTitle(text: "空气质量", systemImage: "aqi.medium")
+                    HStack(spacing: 16) {
+                        AQIGaugeView(aqi: aqi)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(air.category ?? "--")
+                                .font(.title3.weight(.semibold)).foregroundStyle(.white)
+                            if let primary = air.primaryPollutant {
+                                Text("首要污染物 \(primary)")
+                                    .font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                            }
+                            if let advice = air.advice {
+                                Text(advice).font(.footnote).foregroundStyle(.white.opacity(0.8))
+                            }
+                        }
+                        Spacer()
+                    }
+                    if let pollutants = air.pollutants, !pollutants.isEmpty {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                            ForEach(pollutants) { item in
+                                VStack(spacing: 1) {
+                                    Text(item.name).font(.caption).foregroundStyle(.white.opacity(0.7))
+                                    Text(item.value.map { $0 < 10 ? String(format: "%.1f", $0) : "\(Int($0.rounded()))" } ?? "--")
+                                        .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
+                                    Text(item.unit ?? "").font(.caption2).foregroundStyle(.white.opacity(0.55))
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    // MARK: - 生活指数
+
+    @ViewBuilder
+    private func indicesCard(response: WeatherResponse) -> some View {
+        let indices = response.indices ?? []
+        if !indices.isEmpty {
+            GlassCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    CardTitle(text: "生活指数", systemImage: "heart.text.square.fill")
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        ForEach(indices) { idx in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Label(idx.name.replacingOccurrences(of: "指数", with: ""),
+                                      systemImage: indexIcon(idx.name))
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.75))
+                                Text(idx.category ?? "--")
+                                    .font(.headline).foregroundStyle(.white)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func indexIcon(_ name: String) -> String {
+        if name.contains("运动") { return "figure.run" }
+        if name.contains("洗车") { return "car.fill" }
+        if name.contains("穿衣") { return "tshirt.fill" }
+        if name.contains("钓鱼") { return "fish.fill" }
+        if name.contains("紫外线") { return "sun.max.fill" }
+        if name.contains("旅游") { return "airplane" }
+        if name.contains("过敏") { return "allergens.fill" }
+        if name.contains("舒适") { return "face.smiling.fill" }
+        if name.contains("感冒") { return "cross.case.fill" }
+        if name.contains("污染") { return "aqi.medium" }
+        if name.contains("空调") { return "snowflake" }
+        if name.contains("太阳镜") { return "sunglasses.fill" }
+        if name.contains("化妆") { return "sparkles" }
+        if name.contains("晾晒") { return "sun.max" }
+        if name.contains("交通") { return "car.2.fill" }
+        if name.contains("防晒") { return "sun.min.fill" }
+        return "star.fill"
     }
 }

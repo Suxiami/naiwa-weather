@@ -141,7 +141,7 @@ struct NaiwaWeatherWidget: Widget {
         }
         .configurationDisplayName("奶娃天气")
         .description("多源共识天气：当前、逐小时和逐日预报。")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
     }
 }
@@ -173,6 +173,12 @@ struct WeatherWidgetView: View {
             unconfiguredView
         } else if let response = entry.response {
             switch family {
+            case .accessoryCircular:
+                accessoryCircular(response: response)
+            case .accessoryRectangular:
+                accessoryRectangular(response: response)
+            case .accessoryInline:
+                accessoryInline(response: response)
             case .systemSmall:
                 smallView(response: response)
             case .systemLarge:
@@ -221,8 +227,7 @@ struct WeatherWidgetView: View {
     }
 
     private func currentIcon(response: WeatherResponse, size: CGFloat) -> some View {
-        let hour = WeatherStyle.localHour(for: entry.date, utcOffsetSeconds: response.utcOffsetSeconds)
-        let night = WeatherStyle.isNight(hour: hour)
+        let night = WeatherStyle.isNight(at: entry.date, response: response)
         return Image(systemName: WeatherStyle.symbolName(
             condition: response.current?.condition,
             isNight: night
@@ -239,11 +244,7 @@ struct WeatherWidgetView: View {
         return HStack(spacing: 0) {
             ForEach(hours.indices, id: \.self) { index in
                 let hour = hours[index]
-                let hourOfDay = WeatherFormat.hourOfDay(
-                    unixTime: hour.time,
-                    utcOffsetSeconds: response.utcOffsetSeconds
-                )
-                let night = WeatherStyle.isNight(hour: hourOfDay)
+                let night = WeatherStyle.isNight(unixTime: hour.time, response: response)
                 VStack(spacing: 5) {
                     Text(
                         index == 0
@@ -268,6 +269,48 @@ struct WeatherWidgetView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    // MARK: 锁屏小组件
+
+    private func accessoryCircular(response: WeatherResponse) -> some View {
+        Gauge(value: min(max((response.current?.temp ?? 0) + 10, 0), 50), in: 0...50) {
+            Image(systemName: WeatherStyle.symbolName(
+                condition: response.current?.condition,
+                isNight: WeatherStyle.isNight(at: entry.date, response: response)))
+        } currentValueLabel: {
+            Text(WeatherFormat.temp(response.current?.temp))
+                .font(.headline.monospacedDigit())
+        }
+        .gaugeStyle(.accessoryCircular)
+    }
+
+    private func accessoryRectangular(response: WeatherResponse) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Image(systemName: WeatherStyle.symbolName(
+                    condition: response.current?.condition,
+                    isNight: WeatherStyle.isNight(at: entry.date, response: response)))
+                Text("\(entry.placeName) \(WeatherFormat.temp(response.current?.temp))")
+                    .font(.headline)
+                    .lineLimit(1)
+            }
+            Text("\(response.current?.condition ?? "--") · 最高 \(WeatherFormat.temp(response.daily?.first?.tmax)) 最低 \(WeatherFormat.temp(response.daily?.first?.tmin))")
+                .font(.caption)
+            if let summary = response.minutelySummary, !summary.isEmpty {
+                Text(summary).font(.caption2).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func accessoryInline(response: WeatherResponse) -> some View {
+        Label(
+            "\(WeatherFormat.temp(response.current?.temp)) \(response.current?.condition ?? "")",
+            systemImage: WeatherStyle.symbolName(
+                condition: response.current?.condition,
+                isNight: WeatherStyle.isNight(at: entry.date, response: response))
+        )
     }
 
     /// 玻璃面板（小组件版，与 App 风格一致）。

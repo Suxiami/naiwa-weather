@@ -4,6 +4,11 @@ import SwiftUI
 struct HourlyDetailView: View {
     let hour: HourlyWeather
     let utcOffsetSeconds: Int?
+    var response: WeatherResponse? = nil
+
+    private var isNight: Bool {
+        WeatherStyle.isNight(unixTime: hour.time, response: response)
+    }
 
     @Environment(\.dismiss) private var dismiss
 
@@ -14,15 +19,10 @@ struct HourlyDetailView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Image(systemName: WeatherStyle.symbolName(
                             condition: hour.condition,
-                            isNight: WeatherStyle.isNight(
-                                hour: WeatherFormat.hourOfDay(
-                                    unixTime: hour.time,
-                                    utcOffsetSeconds: utcOffsetSeconds
-                                )
-                            )
+                            isNight: isNight
                         ))
                         .font(.title)
-                        .foregroundStyle(WeatherStyle.symbolColor(condition: hour.condition, isNight: false))
+                        .foregroundStyle(WeatherStyle.symbolColor(condition: hour.condition, isNight: isNight))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(hour.condition ?? "--") \(WeatherFormat.temp(hour.temp))")
                                 .font(.title3.weight(.semibold))
@@ -42,7 +42,7 @@ struct HourlyDetailView: View {
                 Section("各数据源") {
                     if let sources = hour.sources, !sources.isEmpty {
                         ForEach(sources) { source in
-                            SourceCurrentRow(source: source)
+                            SourceCurrentRow(source: source, isNight: isNight)
                         }
                     } else {
                         Text("暂无各源数据")

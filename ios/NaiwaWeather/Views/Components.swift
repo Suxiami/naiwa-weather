@@ -91,6 +91,7 @@ struct VoteDetailView: View {
                                 Capsule()
                                     .fill(Color.accentColor)
                                     .frame(width: proxy.size.width * CGFloat(entry.count) / CGFloat(maxCount))
+                                    .animation(.spring(response: 0.7, dampingFraction: 0.85), value: entry.count)
                             }
                         }
                         .frame(height: 8)
@@ -112,14 +113,15 @@ struct VoteDetailView: View {
 /// 顺序由服务端排好（国内源在前），这里不重排。
 struct SourceCurrentRow: View {
     let source: SourceCurrent
+    var isNight: Bool = false
 
     var body: some View {
         HStack(spacing: 10) {
             Text(source.source)
                 .font(.subheadline.weight(.medium))
                 .frame(width: 72, alignment: .leading)
-            Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: false))
-                .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: false))
+            Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: isNight))
+                .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: isNight))
                 .frame(width: 24)
             Text(source.condition ?? "--")
                 .font(.subheadline)

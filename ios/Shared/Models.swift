@@ -18,6 +18,10 @@ struct WeatherResponse: Codable {
     var daily: [DailyWeather]?
     var warnings: [WeatherWarning]?
     var minutelySummary: String?
+    var minutely: [MinutelyPoint]?
+    var extras: WeatherExtras?
+    var airQuality: AirQuality?
+    var indices: [LifeIndex]?
     var sourceStatus: [SourceStatus]?
 }
 
@@ -73,6 +77,12 @@ struct DailyWeather: Codable, Identifiable {
     var rainProb: Double?
     var votes: String?
     var voteDetail: [String: Int]?
+    var sunrise: String?
+    var sunset: String?
+    var moonrise: String?
+    var moonset: String?
+    var moonPhase: String?
+    var uvMax: Double?
     var sources: [SourceDaily]?
 
     var id: String { date }
@@ -105,4 +115,56 @@ struct SourceStatus: Codable, Identifiable {
     var error: String?
 
     var id: String { source }
+}
+
+
+struct MinutelyPoint: Codable, Identifiable {
+    var time: Int64
+    var precip: Double?
+    var type: String?
+    var id: Int64 { time }
+}
+
+struct WeatherExtras: Codable {
+    var pressure: Double?
+    var visibilityKm: Double?
+    var dewPoint: Double?
+    var uvIndex: Double?
+    var cloudCover: Double?
+    var windDirDegree: Double?
+    var windScale: Double?
+    var windGustKmh: Double?
+    var precipMm: Double?
+}
+
+struct AirQuality: Codable {
+    var aqi: Double?
+    var category: String?
+    var level: String?
+    var primaryPollutant: String?
+    var advice: String?
+    var pollutants: [Pollutant]?
+}
+
+struct Pollutant: Codable, Identifiable {
+    var name: String
+    var value: Double?
+    var unit: String?
+    var id: String { name }
+}
+
+struct LifeIndex: Codable, Identifiable {
+    var name: String
+    var category: String?
+    var level: String?
+    var text: String?
+    var id: String { name }
+}
+
+/// 收藏城市
+struct SavedCity: Codable, Identifiable, Equatable {
+    var name: String
+    var latitude: Double
+    var longitude: Double
+    var id: String { "\(name)|\(latitude)|\(longitude)" }
 }

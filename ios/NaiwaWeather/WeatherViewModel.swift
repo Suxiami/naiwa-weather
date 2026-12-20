@@ -18,10 +18,14 @@ final class WeatherViewModel: ObservableObject {
     @Published private(set) var locationNote: String?
     @Published private(set) var isConfigured: Bool
 
+    /// 当前看的收藏城市；nil 表示跟随定位。
+    @Published private(set) var selectedCity: SavedCity?
+    @Published private(set) var savedCities: [SavedCity] = SharedStore.savedCities
+
     private let locationManager = LocationManager()
     private var lastFetchAt: Date?
 
-    private static let staleInterval: TimeInterval = 15 * 60
+    private var staleInterval: TimeInterval { TimeInterval(SharedStore.refreshMinutes * 60) }
 
     init() {
         isConfigured = SharedStore.isConfigured
@@ -44,11 +48,31 @@ final class WeatherViewModel: ObservableObject {
     /// 回前台时调用：超过 15 分钟才拉。
     func refreshIfStale() async {
         guard isConfigured else { return }
-        if let lastFetchAt, Date().timeIntervalSince(lastFetchAt) < Self.staleInterval,
+        if let lastFetchAt, Date().timeIntervalSince(lastFetchAt) < staleInterval,
            response != nil {
             return
         }
         await refresh(force: false)
+    }
+
+    func selectCity(_ city: SavedCity?) async {
+        selectedCity = city
+        lastFetchAt = nil
+        await refresh(force: true)
+    }
+
+    func addCity(_ city: SavedCity) {
+        guard !savedCities.contains(where: { $0.id == city.id }) else { return }
+        savedCities.append(city)
+        SharedStore.savedCities = savedCities
+    }
+
+    func removeCity(_ city: SavedCity) {
+        savedCities.removeAll { $0.id == city.id }
+        SharedStore.savedCities = savedCities
+        if selectedCity?.id == city.id {
+            Task { await selectCity(nil) }
+        }
     }
 
     func refresh(force: Bool) async {
@@ -59,7 +83,7 @@ final class WeatherViewModel: ObservableObject {
         isConfigured = true
         guard !isLoading else { return }
         if !force, let lastFetchAt,
-           Date().timeIntervalSince(lastFetchAt) < Self.staleInterval,
+           Date().timeIntervalSince(lastFetchAt) < staleInterval,
            response != nil {
             return
         }
@@ -72,7 +96,12 @@ final class WeatherViewModel: ObservableObject {
         var longitude = SharedStore.fallbackLongitude
         var note: String?
 
-        if let coordinate = await locationManager.requestLocationOnce() {
+        if let city = selectedCity {
+            latitude = city.latitude
+            longitude = city.longitude
+            placeName = city.name
+            note = nil
+        } else if let coordinate = await locationManager.requestLocationOnce() {
             latitude = coordinate.latitude
             longitude = coordinate.longitude
             note = nil

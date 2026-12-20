@@ -15,6 +15,12 @@ enum SharedStore {
         static let lastPlaceName = "lastPlaceName"
         static let cachedResponseJSON = "cachedResponseJSON"
         static let cachedAt = "cachedAt"
+        static let useFahrenheit = "useFahrenheit"
+        static let useMph = "useMph"
+        static let refreshMinutes = "refreshMinutes"
+        static let savedCities = "savedCities"
+        static let hapticsEnabled = "hapticsEnabled"
+        static let effectsEnabled = "effectsEnabled"
     }
 
     /// 龙岩新罗兜底坐标（定位与上次坐标都不可用时使用）。
@@ -99,6 +105,40 @@ enum SharedStore {
     static func cachedResponse() -> WeatherResponse? {
         guard let data = defaults.data(forKey: Key.cachedResponseJSON) else { return nil }
         return try? JSONDecoder().decode(WeatherResponse.self, from: data)
+    }
+
+    // MARK: - 偏好
+
+    static var useFahrenheit: Bool {
+        get { defaults.bool(forKey: Key.useFahrenheit) }
+        set { defaults.set(newValue, forKey: Key.useFahrenheit) }
+    }
+    static var useMph: Bool {
+        get { defaults.bool(forKey: Key.useMph) }
+        set { defaults.set(newValue, forKey: Key.useMph) }
+    }
+    static var refreshMinutes: Int {
+        get { let v = defaults.integer(forKey: Key.refreshMinutes); return v > 0 ? v : 15 }
+        set { defaults.set(newValue, forKey: Key.refreshMinutes) }
+    }
+    static var hapticsEnabled: Bool {
+        get { defaults.object(forKey: Key.hapticsEnabled) == nil ? true : defaults.bool(forKey: Key.hapticsEnabled) }
+        set { defaults.set(newValue, forKey: Key.hapticsEnabled) }
+    }
+    static var effectsEnabled: Bool {
+        get { defaults.object(forKey: Key.effectsEnabled) == nil ? true : defaults.bool(forKey: Key.effectsEnabled) }
+        set { defaults.set(newValue, forKey: Key.effectsEnabled) }
+    }
+    static var savedCities: [SavedCity] {
+        get {
+            guard let data = defaults.data(forKey: Key.savedCities) else { return [] }
+            return (try? JSONDecoder().decode([SavedCity].self, from: data)) ?? []
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: Key.savedCities)
+            }
+        }
     }
 
     static var cachedAt: Date? {
