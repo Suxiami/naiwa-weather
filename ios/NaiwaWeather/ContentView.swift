@@ -28,30 +28,11 @@ struct ContentView: View {
                         if !viewModel.isConfigured {
                             onboardingCard
                         } else if let response = viewModel.response {
-                            header(response: response).cardAppear(0)
-                            fourGrid(response: response).cardAppear(1)
-                            TempChangeCard(response: response)
-                            summaryCard(response: response).cardAppear(1)
-                            TodayTomorrowCard(response: response) { selectedDay = $0 }
-                            if let warnings = response.warnings, !warnings.isEmpty {
-                                warningsCard(warnings: warnings, response: response)
-                            }
-                            if let summary = response.minutelySummary, !summary.isEmpty {
-                                minutelyCard(summary: summary)
-                            }
-                            commuteCard(response: response).cardAppear(2)
-                            hourlyCard(response: response).cardAppear(3)
-                            HourlyTableCard(response: response) { selectedHour = $0 }.cardAppear(4)
-                            DailyScrollCard(response: response) { selectedDay = $0 }.cardAppear(5)
-                            dailyCard(response: response).cardAppear(5)
-                            SunMoonCard(response: response).cardAppear(6)
-                            airCard(response: response).cardAppear(7)
-                            professionalCard(response: response).cardAppear(7)
-                            indicesCard(response: response).cardAppear(8)
-                            HistoryCard(latitude: viewModel.currentLatitude,
-                                        longitude: viewModel.currentLongitude).cardAppear(9)
-                            sourceStatusCard(response: response).cardAppear(9)
-                            footer(response: response)
+                            // 首屏拆成三组（每组 ≤8 个子视图）：ViewBuilder 上限 10 个，
+                            // 19 个塞一个 VStack 会编译失败/类型检查超时。UI 顺序不变。
+                            topCards(response: response)
+                            middleCards(response: response)
+                            bottomCards(response: response)
                         } else if viewModel.isLoading {
                             loadingView
                         } else {
@@ -144,6 +125,44 @@ struct ContentView: View {
                 Task { await viewModel.refreshIfStale() }
             }
         }
+    }
+
+    // MARK: - 首屏分组（每组 ≤8 个子视图）
+
+    @ViewBuilder
+    private func topCards(response: WeatherResponse) -> some View {
+        header(response: response).cardAppear(0)
+        fourGrid(response: response).cardAppear(1)
+        TempChangeCard(response: response)
+        summaryCard(response: response).cardAppear(1)
+        TodayTomorrowCard(response: response) { selectedDay = $0 }
+        if let warnings = response.warnings, !warnings.isEmpty {
+            warningsCard(warnings: warnings, response: response)
+        }
+        if let summary = response.minutelySummary, !summary.isEmpty {
+            minutelyCard(summary: summary)
+        }
+    }
+
+    @ViewBuilder
+    private func middleCards(response: WeatherResponse) -> some View {
+        commuteCard(response: response).cardAppear(2)
+        hourlyCard(response: response).cardAppear(3)
+        HourlyTableCard(response: response) { selectedHour = $0 }.cardAppear(4)
+        DailyScrollCard(response: response) { selectedDay = $0 }.cardAppear(5)
+        dailyCard(response: response).cardAppear(5)
+        SunMoonCard(response: response).cardAppear(6)
+    }
+
+    @ViewBuilder
+    private func bottomCards(response: WeatherResponse) -> some View {
+        airCard(response: response).cardAppear(7)
+        professionalCard(response: response).cardAppear(7)
+        indicesCard(response: response).cardAppear(8)
+        HistoryCard(latitude: viewModel.currentLatitude,
+                    longitude: viewModel.currentLongitude).cardAppear(9)
+        sourceStatusCard(response: response).cardAppear(9)
+        footer(response: response)
     }
 
     // MARK: - 未配置引导
@@ -440,6 +459,8 @@ struct ContentView: View {
         let rainProb = response.hourly?.first?.rainProb ?? response.daily?.first?.rainProb
         let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
         return LazyVGrid(columns: columns, spacing: 12) {
+            // 10 格正好顶到 ViewBuilder 上限，拆两组各 5 格降低类型检查负担。
+            Group {
             metricCell(
                 title: "风向",
                 systemImage: "location.north.line.fill",
@@ -465,6 +486,8 @@ struct ContentView: View {
                 systemImage: "sun.max.fill",
                 value: uvText(response: response)
             )
+            }
+            Group {
             metricCell(
                 title: "气压",
                 systemImage: "gauge.medium",
@@ -490,6 +513,7 @@ struct ContentView: View {
                 systemImage: "cloud.rain.fill",
                 value: response.extras?.precipMm.map { String(format: "%.1f mm", $0) } ?? "--"
             )
+            }
         }
     }
 
