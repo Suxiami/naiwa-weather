@@ -82,6 +82,7 @@ def main():
 if __name__ == "__main__":
     main()
 
+
 # --- 临时诊断（拿到编译错误后删除）：把 xcodebuild 的 error 行转成 GitHub annotation ---
 import os as _os
 _github_path = _os.environ.get("GITHUB_PATH")
