@@ -91,7 +91,9 @@ struct DailyScrollCard: View {
     let response: WeatherResponse
     @ObservedObject var link: ForecastLink
     var onSelect: (DailyWeather) -> Void = { _ in }
-    @State private var position = ScrollPosition()
+
+    /// 天卡固定高度（UIKit 桥需要确切 contentSize，也让 7 张卡对齐）。
+    static let cardHeight: CGFloat = 266
 
     private let days: [DailyWeather]
     private let confidences: [Int?]
@@ -110,17 +112,27 @@ struct DailyScrollCard: View {
         self.confidenceColors = confs.map { $0?.color ?? .white }
     }
 
-    private struct Metrics: Equatable {
-        var offsetX: CGFloat
-        var containerW: CGFloat
-    }
-
     var body: some View {
         if !days.isEmpty {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     CardTitle(text: "未来 7 天", systemImage: "calendar")
-                    ScrollView(.horizontal) {
+                    // UIKit 桥：联动每帧直接改 contentOffset，不走 SwiftUI 状态。
+                    LinkedScrollView(
+                        contentSize: CGSize(
+                            width: CGFloat(days.count) * ForecastLink.dayCardW
+                                + CGFloat(max(days.count - 1, 0))
+                                * (ForecastLink.dayPitch - ForecastLink.dayCardW),
+                            height: Self.cardHeight),
+                        contentVersion: "\(response.updatedAt ?? "")|\(days.map(\.date).joined(separator: ","))|\(link.dayIndex)",
+                        requests: link.dayRequests,
+                        onScroll: { x, viewportW in
+                            link.dailyScrolled(offsetX: x, viewportW: viewportW)
+                        },
+                        onGrab: { link.userGrabbed(.daily) },
+                        onDecelerate: { link.userDecelerating(.daily) },
+                        onIdle: { link.userIdle(.daily) }
+                    ) {
                         HStack(spacing: 10) {
                             ForEach(days.indices, id: \.self) { i in
                                 DayColumnCard(
@@ -136,39 +148,10 @@ struct DailyScrollCard: View {
                             }
                         }
                     }
-                    .scrollIndicators(.hidden)
-                    .scrollPosition($position)
-                    .onScrollGeometryChange(for: Metrics.self) { geo in
-                        Metrics(offsetX: geo.contentOffset.x,
-                                containerW: geo.containerSize.width)
-                    } action: { _, metrics in
-                        link.dailyScrolled(offsetX: metrics.offsetX,
-                                           viewportW: metrics.containerW)
-                    }
-                    .onScrollPhaseChange { _, phase in
-                        switch phase {
-                        case .tracking, .interacting:
-                            link.userGrabbed(.daily)
-                        case .decelerating:
-                            link.userDecelerating(.daily)
-                        case .idle:
-                            link.userIdle(.daily)
-                        case .animating:
-                            break
-                        }
-                    }
+                    .frame(height: Self.cardHeight)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .onReceive(link.dayRequests) { request in
-                if request.animated {
-                    withAnimation(.easeInOut(duration: 0.5)) {
-                        position.scrollTo(x: request.x)
-                    }
-                } else {
-                    position.scrollTo(x: request.x)
-                }
             }
         }
     }
@@ -210,7 +193,7 @@ private struct DayColumnCard: View, Equatable {
                 topPart
                 bottomPart
             }
-            .frame(width: 96)
+            .frame(width: 96, height: DailyScrollCard.cardHeight - 24, alignment: .top)
             .padding(.vertical, 12)
             .background(Color.white.opacity(linked ? 0.22 : 0.08),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))

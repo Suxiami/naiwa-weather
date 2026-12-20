@@ -9,8 +9,9 @@ import Combine
 // - 谁在被用户划谁是 driver，另一边只接收不回传，避免两边打架/抖动
 // - 点天卡：两边一起动画到对应位置（programmatic 期间屏蔽映射回传）
 //
-// 性能要点：滚动 offset 只写进这个引用类型和 ScrollPosition，
-// 不进 @State 触发整树重绘；dayIndex 只在跨天时 @Published 一次。
+// 性能要点：两边都是 UIKit UIScrollView 桥（LinkedScrollView），
+// 联动每帧直接改对面 contentOffset，不进 SwiftUI 状态、不触发整树重算；
+// dayIndex 只在跨天时 @Published 一次。
 
 struct ScrollOffsetRequest {
     var x: CGFloat
@@ -23,6 +24,9 @@ final class ForecastLink: ObservableObject {
 
     let hourRequests = PassthroughSubject<ScrollOffsetRequest, Never>()
     let dayRequests = PassthroughSubject<ScrollOffsetRequest, Never>()
+
+    /// 滚动状态上报（背景暂停用），ContentView 注入。
+    weak var activity: ScrollActivity?
 
     enum Driver { case none, hourly, daily, programmatic }
     private(set) var driver: Driver = .none
@@ -54,14 +58,21 @@ final class ForecastLink: ObservableObject {
     /// 手指按下（tracking）永远抢占；惯性（decelerating）只在没人驱动时接管。
     func userGrabbed(_ side: Driver) {
         driver = side
+        syncActivity()
     }
 
     func userDecelerating(_ side: Driver) {
         if driver == .none || driver == side { driver = side }
+        syncActivity()
     }
 
     func userIdle(_ side: Driver) {
         if driver == side { driver = .none }
+        syncActivity()
+    }
+
+    private func syncActivity() {
+        activity?.setLinked(driver != .none)
     }
 
     var isProgrammatic: Bool {
@@ -167,6 +178,7 @@ final class ForecastLink: ObservableObject {
     /// 点天卡：两边一起平滑滚到对应天
     func animateToDay(_ index: Int) {
         driver = .programmatic
+        syncActivity()
         programmaticUntil = Date().addingTimeInterval(0.7)
         setDay(index)
         let fraction = Double(index)
@@ -177,6 +189,7 @@ final class ForecastLink: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in
             guard let self, self.driver == .programmatic else { return }
             self.driver = .none
+            self.syncActivity()
         }
     }
 }
@@ -213,7 +226,7 @@ struct HourlyTableData {
         let days = Array((response.daily ?? []).prefix(7))
         self.hours = hours
         self.days = days
-        self.version = "\(response.updatedAt ?? "")|\(hours.first?.time ?? 0)|\(hours.count)"
+        self.version = Self.versionKey(response: response, hours: hours)
 
         let offset = Int64(response.utcOffsetSeconds ?? TimeZone.current.secondsFromGMT())
         let dayStartsUnix: [Int64] = days.map { Self.dayStartUnix($0.date, offset: offset) ?? 0 }
@@ -300,6 +313,25 @@ struct HourlyTableData {
         let temps = hours.compactMap(\.temp) + yesterday.compactMap { $0 }
         self.tempLo = (temps.min() ?? 0) - 1.5
         self.tempHi = (temps.max() ?? 1) + 2.0
+    }
+
+    static func versionKey(response: WeatherResponse, hours: [HourlyWeather]) -> String {
+        let lat = response.location?.lat ?? 0
+        let lon = response.location?.lon ?? 0
+        return "\(response.updatedAt ?? "")|\(hours.first?.time ?? 0)|\(hours.count)|\(lat)|\(lon)"
+    }
+
+    /// 最近一份预计算缓存：LazyVStack 滑走再滑回来会重建卡片，
+    /// 没有缓存每次都要重算 48 小时表头/色块/置信度，滚动必卡一下。
+    private static var cached: HourlyTableData?
+
+    static func make(response: WeatherResponse) -> HourlyTableData {
+        let hours = Array((response.hourly ?? []).prefix(48))
+        let key = versionKey(response: response, hours: hours)
+        if let cached, cached.version == key { return cached }
+        let data = HourlyTableData(response: response)
+        cached = data
+        return data
     }
 
     private static func dayStartUnix(_ dateString: String, offset: Int64) -> Int64? {
@@ -401,14 +433,13 @@ struct HourlyTableCard: View {
     @AppStorage("hourlyRowConf") private var showConf = false
     @AppStorage("hourlyScatter") private var scatter = false
     @State private var selectedIndex: Int?
-    @State private var position = ScrollPosition()
 
     init(response: WeatherResponse, link: ForecastLink,
          onSelect: @escaping (HourlyWeather) -> Void = { _ in }) {
         self.response = response
         self.link = link
         self.onSelect = onSelect
-        self.data = HourlyTableData(response: response)
+        self.data = HourlyTableData.make(response: response)
     }
 
     private var visibleRows: [Int] {
@@ -438,15 +469,6 @@ struct HourlyTableCard: View {
         }
         .onChange(of: data.version) { _, _ in
             link.register(dayStartHours: data.dayStarts, hourCount: data.hours.count)
-        }
-        .onReceive(link.hourRequests) { request in
-            if request.animated {
-                withAnimation(.easeInOut(duration: 0.5)) {
-                    position.scrollTo(x: request.x)
-                }
-            } else {
-                position.scrollTo(x: request.x)
-            }
         }
     }
 
@@ -549,15 +571,28 @@ struct HourlyTableCard: View {
 
     // MARK: 表格主体（左固定行名 + 右横滑）
 
-    private struct Metrics: Equatable {
-        var offsetX: CGFloat
-        var containerW: CGFloat
+    private var tableHeight: CGFloat {
+        HourlyTableLayout.headerH + HourlyTableLayout.spacing
+            + HourlyTableLayout.canvasHeight(rowCount: visibleRows.count)
     }
 
     private var tableBody: some View {
         HStack(alignment: .top, spacing: 4) {
             labelColumn
-            ScrollView(.horizontal) {
+            // UIKit 桥：联动每帧直接改 contentOffset，不走 SwiftUI 状态重算。
+            LinkedScrollView(
+                contentSize: CGSize(
+                    width: HourlyTableLayout.contentWidth(hourCount: data.hours.count),
+                    height: tableHeight),
+                contentVersion: "\(data.version)|\(visibleRows)|\(scatter)|\(selectedIndex ?? -1)",
+                requests: link.hourRequests,
+                onScroll: { x, viewportW in
+                    link.hourlyScrolled(offsetX: x, viewportW: viewportW)
+                },
+                onGrab: { link.userGrabbed(.hourly) },
+                onDecelerate: { link.userDecelerating(.hourly) },
+                onIdle: { link.userIdle(.hourly) }
+            ) {
                 HourlyTableContent(
                     data: data,
                     visibleRows: visibleRows,
@@ -573,25 +608,7 @@ struct HourlyTableCard: View {
                 )
                 .equatable()
             }
-            .scrollIndicators(.hidden)
-            .scrollPosition($position)
-            .onScrollGeometryChange(for: Metrics.self) { geo in
-                Metrics(offsetX: geo.contentOffset.x, containerW: geo.containerSize.width)
-            } action: { _, metrics in
-                link.hourlyScrolled(offsetX: metrics.offsetX, viewportW: metrics.containerW)
-            }
-            .onScrollPhaseChange { _, phase in
-                switch phase {
-                case .tracking, .interacting:
-                    link.userGrabbed(.hourly)
-                case .decelerating:
-                    link.userDecelerating(.hourly)
-                case .idle:
-                    link.userIdle(.hourly)
-                case .animating:
-                    break
-                }
-            }
+            .frame(height: tableHeight)
         }
     }
 
@@ -623,6 +640,14 @@ enum HourlyTableLayout {
     static let rowH: CGFloat = 28
     static let timeH: CGFloat = 22
     static let spacing: CGFloat = 6
+
+    static func contentWidth(hourCount: Int) -> CGFloat {
+        CGFloat(max(hourCount, 1)) * colW
+    }
+
+    static func canvasHeight(rowCount: Int) -> CGFloat {
+        chartH + CGFloat(rowCount) * (spacing + rowH) + spacing + timeH
+    }
 }
 
 /// 表格内容：列头是 48 个小按钮，下面折线+色块+时间轴用一个 Canvas 画完。
@@ -642,13 +667,11 @@ struct HourlyTableContent: View, Equatable {
     }
 
     private var contentWidth: CGFloat {
-        CGFloat(max(data.hours.count, 1)) * HourlyTableLayout.colW
+        HourlyTableLayout.contentWidth(hourCount: data.hours.count)
     }
 
     private var canvasHeight: CGFloat {
-        HourlyTableLayout.chartH
-            + CGFloat(visibleRows.count) * (HourlyTableLayout.spacing + HourlyTableLayout.rowH)
-            + HourlyTableLayout.spacing + HourlyTableLayout.timeH
+        HourlyTableLayout.canvasHeight(rowCount: visibleRows.count)
     }
 
     var body: some View {

@@ -11,14 +11,26 @@ struct ContentView: View {
     @State private var showCities = false
     @State private var selectedMetric: MetricKind?
     @State private var showCurrentDetail = false
-    /// 逐小时表与 7 天卡共享滚动进度联动（独立观察，不拖累整屏重绘）
-    @StateObject private var forecastLink = ForecastLink()
-    /// 主滚动中暂停背景粒子
-    @State private var isScrolling = false
+    /// 逐小时表与 7 天卡共享滚动进度联动。
+    /// 用 @State 存引用不订阅：dayIndex 变化只重绘观察它的天卡/天列表，
+    /// 不拖累整屏 body 重算（@StateObject 会订阅，每跨一天整屏陪跑）。
+    @State private var forecastLink: ForecastLink
+    /// 滚动状态：只有背景层观察它，滚动开始/结束不触发整屏重算。
+    @State private var scrollActivity: ScrollActivity
+    /// 设置页关闭后 +1，强制整屏按新单位/动效开关重绘一次。
+    @State private var settingsVersion = 0
+
+    init() {
+        let activity = ScrollActivity()
+        let link = ForecastLink()
+        link.activity = activity
+        _scrollActivity = State(initialValue: activity)
+        _forecastLink = State(initialValue: link)
+    }
 
     var body: some View {
         mainContent
-        .sheet(isPresented: $showSettings) {
+        .sheet(isPresented: $showSettings, onDismiss: { settingsVersion += 1 }) {
             SettingsView {
                 Task { await viewModel.configurationDidChange() }
             }
@@ -76,13 +88,15 @@ struct ContentView: View {
     }
 
     private var mainContent: some View {
-        NavigationStack {
+        // 订阅 settingsVersion：设置页改了单位/动效开关，关闭后整屏刷新一次。
+        let _ = settingsVersion
+        return NavigationStack {
             ZStack {
-                WeatherBackgroundView(
+                WeatherBackgroundLayer(
+                    activity: scrollActivity,
                     condition: viewModel.response?.current?.condition,
                     phase: backgroundPhase,
-                    animated: SharedStore.effectsEnabled,
-                    paused: isScrolling
+                    animated: SharedStore.effectsEnabled
                 )
                 scrollContent
             }
@@ -128,7 +142,7 @@ struct ContentView: View {
         .onScrollPhaseChange { _, phase in
             let scrolling = phase == .tracking || phase == .interacting
                 || phase == .decelerating
-            if scrolling != isScrolling { isScrolling = scrolling }
+            scrollActivity.setMain(scrolling)
         }
         .refreshable {
             await viewModel.refresh(force: true)
@@ -658,6 +672,11 @@ struct ContentView: View {
                         }
                     }
                     .scrollIndicators(.hidden)
+                    .onScrollPhaseChange { _, phase in
+                        let scrolling = phase == .tracking || phase == .interacting
+                            || phase == .decelerating
+                        scrollActivity.setAux(scrolling)
+                    }
                 }
             }
             .padding(16)
@@ -830,26 +849,6 @@ struct ContentView: View {
             Text("已过 / 暂无").font(.subheadline)
                 .foregroundStyle(Color.white.opacity(0.6))
             Spacer()
-        }
-    }
-
-    // MARK: - 日出日落 / 风向
-
-    private func sunCard(response: WeatherResponse) -> some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                CardTitle(text: "日出日落", systemImage: "sun.horizon.fill")
-                SunArcView(today: response.daily?.first, utcOffsetSeconds: response.utcOffsetSeconds)
-                Divider().overlay(Color.white.opacity(0.18))
-                CardTitle(text: "风向风力", systemImage: "wind")
-                WindCompassView(
-                    degree: response.extras?.windDirDegree,
-                    scale: response.extras?.windScale,
-                    gustKmh: response.extras?.windGustKmh
-                )
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

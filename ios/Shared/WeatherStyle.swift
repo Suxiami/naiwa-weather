@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// 天空渐变、天气图标、数值格式化。App 与小组件共用，保证风格一致。
@@ -51,14 +52,48 @@ enum WeatherStyle {
         hour < 6 || hour >= 18
     }
 
-    /// 按当天日出日落判断某时刻是不是夜晚; 没数据时退回按小时估。
+    /// 日出/日落的「当地秒数」缓存：逐小时表一次要判断 48 个小时，
+    /// 每次都新建 ISO8601DateFormatter 解析两遍又慢又费电。
+    private static var sunCache: (key: String, rise: Int, set: Int)?
+    private static let sunCacheLock = NSLock()
+
+    /// 按日出日落的当地时刻判断是不是夜晚; 没数据时退回按小时估。
+    /// 注意不能拿「今天日落的绝对时间」比明天上午——那样明天白天全变月亮。
+    /// 要比一天内的秒数，明天/后天的小时也对。
     static func isNight(at date: Date, response: WeatherResponse?) -> Bool {
         if let today = response?.daily?.first,
-           let sunrise = WeatherFormat.parseISO8601(today.sunrise),
-           let sunset = WeatherFormat.parseISO8601(today.sunset) {
-            return date < sunrise || date >= sunset
+           let sunriseText = today.sunrise, let sunsetText = today.sunset {
+            let offset = response?.utcOffsetSeconds
+                ?? TimeZone.current.secondsFromGMT()
+            let key = "\(sunriseText)|\(sunsetText)|\(offset)"
+            sunCacheLock.lock()
+            var cached = sunCache
+            sunCacheLock.unlock()
+            if cached?.key != key {
+                if let sunrise = WeatherFormat.parseISO8601(sunriseText),
+                   let sunset = WeatherFormat.parseISO8601(sunsetText) {
+                    cached = (key: key,
+                              rise: secondsOfDay(sunrise, offset: offset),
+                              set: secondsOfDay(sunset, offset: offset))
+                    sunCacheLock.lock()
+                    sunCache = cached
+                    sunCacheLock.unlock()
+                } else {
+                    cached = nil
+                }
+            }
+            if let cached, cached.rise < cached.set {
+                let now = secondsOfDay(date, offset: offset)
+                return now < cached.rise || now >= cached.set
+            }
         }
         return isNight(hour: localHour(for: date, utcOffsetSeconds: response?.utcOffsetSeconds))
+    }
+
+    private static func secondsOfDay(_ date: Date, offset: Int) -> Int {
+        let seconds = Int(date.timeIntervalSince1970) + offset
+        let remainder = seconds % 86400
+        return remainder >= 0 ? remainder : remainder + 86400
     }
 
     static func isNight(unixTime: Int64, response: WeatherResponse?) -> Bool {

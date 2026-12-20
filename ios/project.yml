@@ -11,8 +11,8 @@ settings:
     # 5.0 是 Swift 5 语言模式，编译器仍是新版，5.7+ 语法（如 if let 简写）照常可用，
     # 且并发问题只警告不报错（本工程 LocationManager 等处在 Swift 6 模式下会报错）。
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.5"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "1.6"
+    CURRENT_PROJECT_VERSION: "8"
     # 用自己的证书签名时，在 Xcode 里选好 Team（或把这里填上 Team ID）。
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
@@ -31,6 +31,11 @@ targets:
       path: NaiwaWeather/Info.plist
       properties:
         CFBundleDisplayName: 奶娃天气
+        # 必须写在这里：XcodeGen 按 properties 重新生成 Info.plist，
+        # 不写的话版本键会被填成默认 1.0/1，仓库里 Info.plist 写了也没用，
+        # 设置页读 Bundle 永远显示 1.0。改版本只改上面的 MARKETING_VERSION。
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSLocationWhenInUseUsageDescription: 奶娃天气需要你的位置来拉取当地的多源共识天气，坐标只发给你自己填写的接口。
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -67,6 +72,8 @@ targets:
       path: NaiwaWeatherWidget/Info.plist
       properties:
         CFBundleDisplayName: 奶娃天气
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

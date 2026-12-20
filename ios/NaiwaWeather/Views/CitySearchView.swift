@@ -50,8 +50,10 @@ struct CitySearchView: View {
                         }
                     }
                     .onDelete { offsets in
-                        for i in offsets {
-                            viewModel.removeCity(viewModel.savedCities[i])
+                        // 先收集再删，边删边按下标取会错位
+                        let targets = offsets.map { viewModel.savedCities[$0] }
+                        for city in targets {
+                            viewModel.removeCity(city)
                         }
                     }
                 }

@@ -33,6 +33,7 @@ enum WeatherInsights {
             if t1 - t0 >= 4 { parts.append("明天明显升温") }
             else if t0 - t1 >= 4 { parts.append("明天明显降温") }
         }
+        if parts.isEmpty { return "暂无足够数据生成总结。" }
         return parts.joined(separator: "，") + "。"
     }
 
