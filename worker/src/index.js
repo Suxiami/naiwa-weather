@@ -11,7 +11,7 @@
 // 缓存频率 (保守, 按各家免费额度): 彩云 1 小时, 其余 30 分钟。
 // 刷新失败时用 6 小时内旧缓存兜底, 失败后 15 分钟退避不重试。
 
-const TTL = { caiyun: 3600, qweather: 1800, seniverse: 1800, openmeteo: 1800, met: 1800 };
+const TTL = { caiyun: 3600, qweather: 1800, seniverse: 1800, openmeteo: 1800, met: 1800, archive: 2592000 };
 const STALE_MAX = 6 * 3600;
 const FAIL_BACKOFF = 900;
 
@@ -63,7 +63,7 @@ async function cachedJSON(source, key, fetchFn) {
       const body = await hit.json();
       const age = Date.now() / 1000 - body.fetchedAt;
       if (age < ttl) return body.data;
-      if (age < STALE_MAX) stale = body;
+      if (age < Math.max(STALE_MAX, ttl)) stale = body;
       if (body.failAt && Date.now() / 1000 - body.failAt < FAIL_BACKOFF && stale) return stale.data;
     }
   } catch (_) { /* 缓存不可用时直连 */ }
@@ -72,7 +72,7 @@ async function cachedJSON(source, key, fetchFn) {
     try {
       await cache.put(cacheKey, new Response(
         JSON.stringify({ fetchedAt: Date.now() / 1000, data }),
-        { headers: { "Cache-Control": `public, max-age=${STALE_MAX}`, "Content-Type": "application/json" } }));
+        { headers: { "Cache-Control": `public, max-age=${Math.max(STALE_MAX, ttl)}`, "Content-Type": "application/json" } }));
     } catch (_) {}
     return data;
   } catch (e) {
@@ -158,6 +158,13 @@ async function srcQweather(env, lat, lon, locKey) {
   for (const h of hourly.hours || []) {
     out.hourly.set(hourEpoch(Date.parse(h.forecastTime)), {
       source: "和风", condition: norm(h.condition.text), temp: round1(h.temperature.value),
+      feelsLike: h.feelsLike ? round1(h.feelsLike.value) : null,
+      humidity: h.humidity != null ? Math.round(h.humidity * (h.humidity <= 1 ? 100 : 1)) : null,
+      windKmh: h.wind?.speed ? Math.round(h.wind.speed.value * 3.6) : null,
+      windGustKmh: h.windGust ? Math.round(h.windGust.value * 3.6) : null,
+      uvIndex: h.uvIndex ?? null,
+      pressure: h.pressure ? Math.round(h.pressure.value) : null,
+      cloudCover: h.cloudCover != null ? Math.round(h.cloudCover * (h.cloudCover <= 1 ? 100 : 1)) : null,
       rainProb: h.precipitation?.probability != null ? Math.round(h.precipitation.probability * 100) : null,
     });
   }
@@ -166,6 +173,8 @@ async function srcQweather(env, lat, lon, locKey) {
     if (!date) continue;
     out.daily.set(date, {
       source: "和风", condition: norm(d.daytime.condition.text),
+      conditionDay: norm(d.daytime.condition.text),
+      conditionNight: d.nighttime?.condition?.text ? norm(d.nighttime.condition.text) : null,
       sunrise: d.astro?.sunrise || null, sunset: d.astro?.sunset || null,
       moonrise: d.astro?.moonrise || null, moonset: d.astro?.moonset || null,
       moonPhase: d.astro?.moonPhase || null, uvMax: d.uvIndexMax ?? null,
@@ -209,13 +218,21 @@ async function srcCaiyun(env, lat, lon, locKey) {
     humidity: r.realtime.humidity != null ? Math.round(r.realtime.humidity * 100) : null,
     windKmh: r.realtime.wind ? Math.round(r.realtime.wind.speed) : null, rainProb: null,
   };
-  const sky = {}, tmp = {}, prb = {};
+  const sky = {}, tmp = {}, prb = {}, app = {}, hum = {}, wnd = {}, aqiH = {};
+  for (const x of r.hourly.apparent_temperature || []) app[hourEpoch(Date.parse(x.datetime))] = x.value;
+  for (const x of r.hourly.humidity || []) hum[hourEpoch(Date.parse(x.datetime))] = x.value;
+  for (const x of r.hourly.wind || []) wnd[hourEpoch(Date.parse(x.datetime))] = x.speed;
+  for (const x of r.hourly.air_quality?.aqi || []) aqiH[hourEpoch(Date.parse(x.datetime))] = x.value?.chn ?? x.value;
   for (const x of r.hourly.skycon) sky[hourEpoch(Date.parse(x.datetime))] = x.value;
   for (const x of r.hourly.temperature) tmp[hourEpoch(Date.parse(x.datetime))] = x.value;
   for (const x of r.hourly.precipitation) prb[hourEpoch(Date.parse(x.datetime))] = x.probability;
   for (const t of Object.keys(sky)) {
     out.hourly.set(Number(t), {
       source: "彩云", condition: SKY[sky[t]] || sky[t], temp: round1(tmp[t]),
+      feelsLike: round1(app[t]),
+      humidity: hum[t] != null ? Math.round(hum[t] * 100) : null,
+      windKmh: wnd[t] != null ? Math.round(wnd[t]) : null,
+      aqi: aqiH[t] != null ? Math.round(aqiH[t]) : null,
       rainProb: prb[t] != null ? Math.round(prb[t]) : null,
     });
   }
@@ -226,6 +243,9 @@ async function srcCaiyun(env, lat, lon, locKey) {
       tmax: round1(r.daily.temperature[i].max), tmin: round1(r.daily.temperature[i].min),
       rainProb: r.daily.precipitation[i]?.probability != null
         ? Math.round(r.daily.precipitation[i].probability * 100) : null,
+      conditionDay: SKY[r.daily.skycon_08h_20h?.[i]?.value] || null,
+      conditionNight: SKY[r.daily.skycon_20h_32h?.[i]?.value] || null,
+      aqi: r.daily.air_quality?.aqi?.[i]?.avg?.chn != null ? Math.round(r.daily.air_quality.aqi[i].avg.chn) : null,
     });
   });
   return out;
@@ -257,9 +277,9 @@ async function srcSeniverse(env, lat, lon, locKey) {
 async function srcOpenMeteo(lat, lon, locKey) {
   const models = MODELS.map(([m]) => m).join(",");
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    `&hourly=weather_code,temperature_2m,precipitation_probability` +
-    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
-    `&timezone=auto&forecast_days=7&timeformat=unixtime&models=${models}`;
+    `&hourly=weather_code,temperature_2m,precipitation_probability,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,pressure_msl,cloud_cover` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max` +
+    `&timezone=auto&forecast_days=7&past_days=1&timeformat=unixtime&models=${models}`;
   const d = await cachedJSON("openmeteo", `forecast:${locKey}`, () => fetchJSON(url));
   const outs = {};
   for (const [m, name] of MODELS) {
@@ -271,6 +291,12 @@ async function srcOpenMeteo(lat, lon, locKey) {
       out.hourly.set(t, {
         source: name, condition: WMO[code] || "未知",
         temp: round1(h[`temperature_2m_${m}`][i]),
+        feelsLike: round1(h[`apparent_temperature_${m}`]?.[i]),
+        humidity: h[`relative_humidity_2m_${m}`]?.[i] ?? null,
+        windKmh: h[`wind_speed_10m_${m}`]?.[i] != null ? Math.round(h[`wind_speed_10m_${m}`][i]) : null,
+        windGustKmh: h[`wind_gusts_10m_${m}`]?.[i] != null ? Math.round(h[`wind_gusts_10m_${m}`][i]) : null,
+        pressure: h[`pressure_msl_${m}`]?.[i] != null ? Math.round(h[`pressure_msl_${m}`][i]) : null,
+        cloudCover: h[`cloud_cover_${m}`]?.[i] ?? null,
         rainProb: h[`precipitation_probability_${m}`]?.[i] ?? null,
       });
     });
@@ -282,6 +308,8 @@ async function srcOpenMeteo(lat, lon, locKey) {
       out.daily.set(date, {
         source: name, condition: WMO[code] || "未知",
         tmax: round1(dy[`temperature_2m_max_${m}`][i]), tmin: round1(dy[`temperature_2m_min_${m}`][i]),
+        uvMax: dy[`uv_index_max_${m}`]?.[i] ?? null,
+        windMaxKmh: dy[`wind_speed_10m_max_${m}`]?.[i] != null ? Math.round(dy[`wind_speed_10m_max_${m}`][i]) : null,
         rainProb: dy[`precipitation_probability_max_${m}`]?.[i] ?? null,
       });
     });
@@ -398,7 +426,15 @@ async function buildWeather(env, lat, lon) {
       tempRange: temps.length ? [round1(Math.min(...temps)), round1(Math.max(...temps))] : null,
       rainProb: probs.length ? Math.round(median(probs)) : null,
       rainProbMax: probs.length ? Math.max(...probs) : null,
-      sources: rows,
+      feelsLike: round1(median(rows.map((r) => r.feelsLike))),
+      humidity: median(rows.map((r) => r.humidity)) != null ? Math.round(median(rows.map((r) => r.humidity))) : null,
+      windKmh: median(rows.map((r) => r.windKmh)) != null ? Math.round(median(rows.map((r) => r.windKmh))) : null,
+      windGustKmh: median(rows.map((r) => r.windGustKmh)) != null ? Math.round(median(rows.map((r) => r.windGustKmh))) : null,
+      uvIndex: round1(median(rows.map((r) => r.uvIndex))),
+      pressure: median(rows.map((r) => r.pressure)) != null ? Math.round(median(rows.map((r) => r.pressure))) : null,
+      cloudCover: median(rows.map((r) => r.cloudCover)) != null ? Math.round(median(rows.map((r) => r.cloudCover))) : null,
+      aqi: median(rows.map((r) => r.aqi)) != null ? Math.round(median(rows.map((r) => r.aqi))) : null,
+      sources: rows.map(({ feelsLike, humidity, windKmh, windGustKmh, uvIndex, pressure, cloudCover, aqi, ...rest }) => rest),
     });
   }
   // 逐日: 今天起 7 天 (当地日期)
@@ -420,12 +456,32 @@ async function buildWeather(env, lat, lon) {
       moonrise: rows.find((r) => r.moonrise)?.moonrise || null,
       moonset: rows.find((r) => r.moonset)?.moonset || null,
       moonPhase: rows.find((r) => r.moonPhase)?.moonPhase || null,
-      uvMax: rows.find((r) => r.uvMax != null)?.uvMax ?? null,
-      sources: rows.map(({ sunrise, sunset, moonrise, moonset, moonPhase, uvMax, ...rest }) => rest),
+      uvMax: round1(median(rows.map((r) => r.uvMax))),
+      conditionDay: vote(rows.map((r) => ({ condition: r.conditionDay })).filter((r) => r.condition)).condition,
+      conditionNight: vote(rows.map((r) => ({ condition: r.conditionNight })).filter((r) => r.condition)).condition,
+      aqi: median(rows.map((r) => r.aqi)) != null ? Math.round(median(rows.map((r) => r.aqi))) : null,
+      windMaxKmh: median(rows.map((r) => r.windMaxKmh)) != null ? Math.round(median(rows.map((r) => r.windMaxKmh))) : null,
+      sources: rows.map(({ sunrise, sunset, moonrise, moonset, moonPhase, uvMax, conditionDay, conditionNight, aqi, windMaxKmh, ...rest }) => rest),
     });
   }
+  // 昨天（Open-Meteo past_days=1 同一请求带回，零新增调用）：降温提醒/温差对比用
+  const yDate = new Date(todayLocal.getTime() - 86400000).toISOString().slice(0, 10);
+  const yRows = sortSources(sources.map((s) => s.daily.get(yDate)).filter(Boolean));
+  const yesterday = yRows.length ? {
+    date: yDate, condition: vote(yRows).condition,
+    tmax: round1(median(yRows.map((r) => r.tmax))),
+    tmin: round1(median(yRows.map((r) => r.tmin))),
+  } : null;
+  // 昨天逐小时温度（同小时温差用）
+  const yesterdayHourly = [];
+  for (let i = 0; i < 24; i++) {
+    const t = startHour - 86400 + i * 3600;
+    const rows = sources.map((s) => s.hourly.get(t)).filter(Boolean);
+    const temp = round1(median(rows.map((r) => r.temp)));
+    if (temp != null) yesterdayHourly.push({ time: t, temp });
+  }
   return {
-    updatedAt: new Date().toISOString(), timezone, utcOffsetSeconds,
+    updatedAt: new Date().toISOString(), timezone, utcOffsetSeconds, yesterday, yesterdayHourly,
     location: { lat, lon }, current, hourly, daily,
     warnings: perSource["和风"]?.warnings || [],
     minutelySummary: perSource["和风"]?.minutelySummary || null,
@@ -456,6 +512,38 @@ export default {
           name: r.name, admin1: r.admin1 || "", country: r.country || "",
           lat: r.latitude, lon: r.longitude, timezone: r.timezone || "",
         })) });
+      } catch (e) {
+        return Response.json({ error: String(e).slice(0, 200) }, { status: 502 });
+      }
+    }
+    if (url.pathname === "/history") {
+      if (!env.API_TOKEN || request.headers.get("X-Api-Token") !== env.API_TOKEN) {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      const lat = parseFloat(url.searchParams.get("lat"));
+      const lon = parseFloat(url.searchParams.get("lon"));
+      if (isNaN(lat) || isNaN(lon)) return Response.json({ error: "bad lat/lon" }, { status: 400 });
+      try {
+        // Open-Meteo archive 免费接口，30 天长缓存，每地点每月至多 1 次
+        const locKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+        const end = new Date(Date.now() - 7 * 86400000);
+        const start = new Date(end.getTime() - 364 * 86400000);
+        const fmt = (d) => d.toISOString().slice(0, 10);
+        const d = await cachedJSON("archive", `monthly:${locKey}`, () => fetchJSON(
+          `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}` +
+          `&start_date=${fmt(start)}&end_date=${fmt(end)}&daily=temperature_2m_mean,temperature_2m_max,temperature_2m_min&timezone=auto`));
+        const byMonth = {};
+        (d.daily?.time || []).forEach((date, i) => {
+          const m = date.slice(0, 7);
+          (byMonth[m] ||= []).push(i);
+        });
+        const months = Object.entries(byMonth).sort().map(([month, idxs]) => ({
+          month,
+          mean: round1(median(idxs.map((i) => d.daily.temperature_2m_mean[i]))),
+          tmax: round1(median(idxs.map((i) => d.daily.temperature_2m_max[i]))),
+          tmin: round1(median(idxs.map((i) => d.daily.temperature_2m_min[i]))),
+        }));
+        return Response.json({ months });
       } catch (e) {
         return Response.json({ error: String(e).slice(0, 200) }, { status: 502 });
       }

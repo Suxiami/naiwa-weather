@@ -23,6 +23,8 @@ struct WeatherResponse: Codable {
     var airQuality: AirQuality?
     var indices: [LifeIndex]?
     var sourceStatus: [SourceStatus]?
+    var yesterday: YesterdayWeather?
+    var yesterdayHourly: [YesterdayHour]?
 }
 
 struct CoordinateDTO: Codable {
@@ -63,6 +65,14 @@ struct HourlyWeather: Codable, Identifiable {
     var rainProbMax: Double?
     var votes: String?
     var voteDetail: [String: Int]?
+    var feelsLike: Double?
+    var humidity: Double?
+    var windKmh: Double?
+    var windGustKmh: Double?
+    var uvIndex: Double?
+    var pressure: Double?
+    var cloudCover: Double?
+    var aqi: Double?
     var sources: [SourceCurrent]?
 
     var id: Int64 { time }
@@ -83,6 +93,10 @@ struct DailyWeather: Codable, Identifiable {
     var moonset: String?
     var moonPhase: String?
     var uvMax: Double?
+    var conditionDay: String?
+    var conditionNight: String?
+    var aqi: Double?
+    var windMaxKmh: Double?
     var sources: [SourceDaily]?
 
     var id: String { date }
@@ -167,4 +181,29 @@ struct SavedCity: Codable, Identifiable, Equatable {
     var latitude: Double
     var longitude: Double
     var id: String { "\(name)|\(latitude)|\(longitude)" }
+}
+
+struct YesterdayWeather: Codable {
+    var date: String?
+    var condition: String?
+    var tmax: Double?
+    var tmin: Double?
+}
+
+struct YesterdayHour: Codable, Identifiable {
+    var time: Int64
+    var temp: Double?
+    var id: Int64 { time }
+}
+
+struct HistoryResponse: Codable {
+    var months: [HistoryMonth]
+}
+
+struct HistoryMonth: Codable, Identifiable {
+    var month: String
+    var mean: Double?
+    var tmax: Double?
+    var tmin: Double?
+    var id: String { month }
 }

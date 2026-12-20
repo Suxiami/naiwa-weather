@@ -23,6 +23,9 @@ final class WeatherViewModel: ObservableObject {
     @Published private(set) var savedCities: [SavedCity] = SharedStore.savedCities
 
     private let locationManager = LocationManager()
+    /// 当前数据坐标（历史天气卡用）
+    private(set) var currentLatitude = SharedStore.fallbackLatitude
+    private(set) var currentLongitude = SharedStore.fallbackLongitude
     private var lastFetchAt: Date?
     private var refreshQueued = false
 
@@ -152,6 +155,8 @@ final class WeatherViewModel: ObservableObject {
             )
         }
         locationNote = note
+        currentLatitude = latitude
+        currentLongitude = longitude
 
         // 2. 拉接口。
         do {

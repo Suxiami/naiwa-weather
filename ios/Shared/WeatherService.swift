@@ -72,6 +72,28 @@ enum WeatherService {
         }
     }
 
+    /// 历史月均温（服务端 30 天长缓存，点开卡片才拉，不占日常额度）。
+    static func fetchHistory(latitude: Double, longitude: Double) async throws -> [HistoryMonth] {
+        let normalized = SharedStore.normalizedBaseURL(SharedStore.baseURL)
+        guard !normalized.isEmpty, !SharedStore.token.isEmpty,
+              var components = URLComponents(string: normalized + "/history") else {
+            throw WeatherServiceError.notConfigured
+        }
+        components.queryItems = [
+            URLQueryItem(name: "lat", value: String(format: "%.5f", latitude)),
+            URLQueryItem(name: "lon", value: String(format: "%.5f", longitude)),
+        ]
+        guard let url = components.url else { throw WeatherServiceError.invalidBaseURL(normalized) }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        request.setValue(SharedStore.token, forHTTPHeaderField: "X-Api-Token")
+        let (data, urlResponse) = try await URLSession.shared.data(for: request)
+        if let http = urlResponse as? HTTPURLResponse, http.statusCode != 200 {
+            throw WeatherServiceError.httpStatus(http.statusCode, "")
+        }
+        return try JSONDecoder().decode(HistoryResponse.self, from: data).months
+    }
+
     /// 用共享存储里的配置拉取（小组件用）。
     static func fetchFromSharedStore() async throws -> (response: WeatherResponse, rawData: Data) {
         let coordinate = SharedStore.coordinateForWidget

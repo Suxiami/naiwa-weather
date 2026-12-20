@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var selectedHour: HourlyWeather?
     @State private var selectedDay: DailyWeather?
     @State private var showCities = false
+    @State private var selectedMetric: MetricKind?
 
     var body: some View {
         NavigationStack {
@@ -28,7 +29,10 @@ struct ContentView: View {
                             onboardingCard
                         } else if let response = viewModel.response {
                             header(response: response).cardAppear(0)
+                            fourGrid(response: response).cardAppear(1)
+                            TempChangeCard(response: response)
                             summaryCard(response: response).cardAppear(1)
+                            TodayTomorrowCard(response: response) { selectedDay = $0 }
                             if let warnings = response.warnings, !warnings.isEmpty {
                                 warningsCard(warnings: warnings, response: response)
                             }
@@ -36,12 +40,16 @@ struct ContentView: View {
                                 minutelyCard(summary: summary)
                             }
                             commuteCard(response: response).cardAppear(2)
-                            metricGrid(response: response).cardAppear(3)
-                            hourlyCard(response: response).cardAppear(4)
+                            hourlyCard(response: response).cardAppear(3)
+                            HourlyTableCard(response: response) { selectedHour = $0 }.cardAppear(4)
+                            DailyScrollCard(response: response) { selectedDay = $0 }.cardAppear(5)
                             dailyCard(response: response).cardAppear(5)
-                            sunCard(response: response).cardAppear(6)
+                            SunMoonCard(response: response).cardAppear(6)
                             airCard(response: response).cardAppear(7)
+                            professionalCard(response: response).cardAppear(7)
                             indicesCard(response: response).cardAppear(8)
+                            HistoryCard(latitude: viewModel.currentLatitude,
+                                        longitude: viewModel.currentLongitude).cardAppear(9)
                             sourceStatusCard(response: response).cardAppear(9)
                             footer(response: response)
                         } else if viewModel.isLoading {
@@ -110,6 +118,11 @@ struct ContentView: View {
                 utcOffsetSeconds: viewModel.response?.utcOffsetSeconds,
                 response: viewModel.response
             )
+        }
+        .sheet(item: $selectedMetric) { kind in
+            if let response = viewModel.response {
+                MetricDetailView(kind: kind, response: response)
+            }
         }
         .sheet(item: $selectedDay) { day in
             DailyDetailView(
@@ -358,7 +371,69 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - 四格指标
+    // MARK: - 四宫格（点开详情）
+
+    private func fourGrid(response: WeatherResponse) -> some View {
+        let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        return LazyVGrid(columns: columns, spacing: 12) {
+            metricButton(kind: .feels, title: "体感温度", systemImage: "thermometer.medium",
+                         value: WeatherFormat.temp(response.current?.feelsLike),
+                         sub: "实际 \(WeatherFormat.temp(response.current?.temp))")
+            metricButton(kind: .wind, title: "风力阵风", systemImage: "wind",
+                         value: WeatherFormat.wind(response.current?.windKmh),
+                         sub: "阵风 \(WeatherFormat.wind(response.extras?.windGustKmh))")
+            metricButton(kind: .humidity, title: "湿度", systemImage: "humidity.fill",
+                         value: WeatherFormat.percent(response.current?.humidity),
+                         sub: "露点 \(WeatherFormat.temp(response.extras?.dewPoint))")
+            metricButton(kind: .air, title: "空气质量", systemImage: "aqi.medium",
+                         value: response.airQuality?.aqi.map { "AQI \(Int($0.rounded()))" } ?? "--",
+                         sub: response.airQuality?.category ?? "")
+        }
+    }
+
+    private func metricButton(kind: MetricKind, title: String, systemImage: String,
+                              value: String, sub: String) -> some View {
+        Button {
+            Haptics.tap()
+            selectedMetric = kind
+        } label: {
+            GlassCard(cornerRadius: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Label(title, systemImage: systemImage)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.75))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+                    Text(value)
+                        .font(.title2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                    Text(sub.isEmpty ? " " : sub)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 专业数据
+
+    private func professionalCard(response: WeatherResponse) -> some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 12) {
+                CardTitle(text: "专业数据", systemImage: "gauge.with.dots.needle.33percent")
+                metricGrid(response: response)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
     private func metricGrid(response: WeatherResponse) -> some View {
         let current = response.current
