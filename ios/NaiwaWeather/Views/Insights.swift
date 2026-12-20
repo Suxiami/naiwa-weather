@@ -10,13 +10,11 @@ enum WeatherInsights {
         if let condition = cur?.condition {
             parts.append("现在\(condition)")
         }
-        if let votes = cur?.votes, let detail = cur?.voteDetail, detail.count > 1 {
+        if let detail = cur?.voteDetail, detail.count > 1 {
             let sorted = detail.sorted { $0.value > $1.value }
             if let top = sorted.first, let second = sorted.dropFirst().first,
                top.value - second.value <= 1 {
-                parts.append("各家分歧不小，\(top.key) \(top.value) 票对\(second.key) \(second.value) 票")
-            } else {
-                parts.append("共识 \(votes) 票")
+                parts.append("各家分歧不小，\(top.key)和\(second.key)都有人报")
             }
         }
         // 未来 12 小时降雨

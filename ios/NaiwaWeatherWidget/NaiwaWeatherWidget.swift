@@ -213,12 +213,12 @@ struct WeatherWidgetView: View {
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.9))
             }
-            if let votes = response.current?.votes {
-                Text("\(votes) 票")
-                    .font(.caption.weight(.semibold))
+            if let conf = ConfidenceCalc.current(response.current) {
+                Text("置信 \(conf.percent)%")
+                    .font(.caption.weight(.semibold).monospacedDigit())
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Color.white.opacity(0.25), in: Capsule())
+                    .background(conf.color.opacity(0.40), in: Capsule())
             }
         }
         .foregroundStyle(.white)

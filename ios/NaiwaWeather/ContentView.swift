@@ -10,6 +10,10 @@ struct ContentView: View {
     @State private var selectedDay: DailyWeather?
     @State private var showCities = false
     @State private var selectedMetric: MetricKind?
+    @State private var showCurrentDetail = false
+    /// 逐小时表与 7 天卡联动高亮的天
+    @State private var linkedDayIndex = 0
+    @State private var scrollToHourRequest: Int?
 
     var body: some View {
         mainContent
@@ -21,11 +25,17 @@ struct ContentView: View {
         .sheet(isPresented: $showCities) {
             CitySearchView(viewModel: viewModel)
         }
+        .sheet(isPresented: $showCurrentDetail) {
+            if let response = viewModel.response {
+                CurrentDetailView(response: response)
+            }
+        }
         .sheet(item: $selectedHour) { hour in
             HourlyDetailView(
                 hour: hour,
                 utcOffsetSeconds: viewModel.response?.utcOffsetSeconds,
-                response: viewModel.response
+                response: viewModel.response,
+                hourIndex: hourIndex(of: hour)
             )
         }
         .sheet(item: $selectedMetric) { kind in
@@ -36,7 +46,8 @@ struct ContentView: View {
         .sheet(item: $selectedDay) { day in
             DailyDetailView(
                 day: day,
-                isToday: viewModel.response?.daily?.first?.date == day.date
+                isToday: viewModel.response?.daily?.first?.date == day.date,
+                dayIndex: dayIndex(of: day)
             )
         }
         .task {
@@ -53,6 +64,43 @@ struct ContentView: View {
                 Task { await viewModel.refreshIfStale() }
             }
         }
+    }
+
+    private func hourIndex(of hour: HourlyWeather) -> Int {
+        viewModel.response?.hourly?.firstIndex { $0.time == hour.time } ?? 0
+    }
+
+    private func dayIndex(of day: DailyWeather) -> Int {
+        viewModel.response?.daily?.firstIndex { $0.date == day.date } ?? 0
+    }
+
+    /// 点天卡：逐小时表滚到那天的第一个小时（今天滚回现在）
+    private func linkToDay(_ index: Int) {
+        guard let response = viewModel.response else { return }
+        let hours = Array((response.hourly ?? []).prefix(48))
+        let days = Array((response.daily ?? []).prefix(7))
+        guard days.indices.contains(index) else { return }
+        if index == 0 {
+            scrollToHourRequest = 0
+            return
+        }
+        let offset = Int64(response.utcOffsetSeconds ?? TimeZone.current.secondsFromGMT())
+        let targetDate = days[index].date
+        for (i, hour) in hours.enumerated() {
+            if dateString(unixTime: hour.time, offset: offset) == targetDate {
+                scrollToHourRequest = i
+                return
+            }
+        }
+        // 那天不在 48 小时内：滚到表尾
+        scrollToHourRequest = max(hours.count - 1, 0)
+    }
+
+    private func dateString(unixTime: Int64, offset: Int64) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = TimeZone(secondsFromGMT: Int(offset))
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(unixTime)))
     }
 
     private var mainContent: some View {
@@ -167,8 +215,14 @@ struct ContentView: View {
     private func middleCards(response: WeatherResponse) -> some View {
         commuteCard(response: response).cardAppear(2)
         hourlyCard(response: response).cardAppear(3)
-        HourlyTableCard(response: response) { selectedHour = $0 }.cardAppear(4)
-        DailyScrollCard(response: response) { selectedDay = $0 }.cardAppear(5)
+        HourlyTableCard(response: response,
+                        linkedDayIndex: $linkedDayIndex,
+                        scrollToHourRequest: $scrollToHourRequest) { selectedHour = $0 }
+            .cardAppear(4)
+        DailyScrollCard(response: response,
+                        linkedDayIndex: $linkedDayIndex,
+                        onLinkDay: { linkToDay($0) }) { selectedDay = $0 }
+            .cardAppear(5)
         dailyCard(response: response).cardAppear(5)
         SunMoonCard(response: response).cardAppear(6)
     }
@@ -301,18 +355,24 @@ struct ContentView: View {
                     .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
             }
 
-            HStack(spacing: 8) {
-                Text(current?.condition ?? "--")
-                    .font(.title3.weight(.medium))
-                if let votes = current?.votes {
-                    Text("\(votes) 票共识")
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.white.opacity(0.25), in: Capsule())
+            Button {
+                Haptics.tap()
+                showCurrentDetail = true
+            } label: {
+                HStack(spacing: 8) {
+                    Text(current?.condition ?? "--")
+                        .font(.title3.weight(.medium))
+                    if let conf = ConfidenceCalc.current(current) {
+                        ConfidenceTag(confidence: conf)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.6))
                 }
+                .foregroundStyle(.white)
+                .contentShape(Rectangle())
             }
-            .foregroundStyle(.white)
+            .buttonStyle(.plain)
 
             if let today {
                 Text("最高 \(WeatherFormat.temp(today.tmax))  最低 \(WeatherFormat.temp(today.tmin))")
@@ -676,6 +736,9 @@ struct ContentView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .background(index == linkedDayIndex
+                                    ? Color.white.opacity(0.14) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         if index < days.count - 1 {
                             Divider()
                                 .overlay(Color.white.opacity(0.18))
@@ -808,7 +871,7 @@ struct ContentView: View {
             if let timezone = response.timezone {
                 Text("时区 \(timezone)")
             }
-            Text("点逐小时或某一天可看各源明细和投票拆分")
+            Text("点天气状况、逐小时或某一天，可看置信度、投票拆分和各源明细")
         }
         .font(.caption)
         .foregroundStyle(.white.opacity(0.6))

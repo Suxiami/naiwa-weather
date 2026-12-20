@@ -89,25 +89,44 @@ struct TodayTomorrowCard: View {
 
 struct DailyScrollCard: View {
     let response: WeatherResponse
+    /// 与逐小时表联动高亮的天（双向绑定）
+    @Binding var linkedDayIndex: Int
+    /// 点天卡时请求逐小时表滚到那天的第一个小时
+    var onLinkDay: (Int) -> Void = { _ in }
     var onSelect: (DailyWeather) -> Void = { _ in }
+    @State private var scrolledID: Int?
 
     var body: some View {
         let days = Array((response.daily ?? []).prefix(7))
         if !days.isEmpty {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    CardTitle(text: "未来 7 天", systemImage: "calendar")
+                    HStack {
+                        CardTitle(text: "未来 7 天", systemImage: "calendar")
+                        Spacer()
+                        Text("点一天联动逐小时，再点看详情")
+                            .font(.caption2)
+                            .foregroundStyle(Color.white.opacity(0.55))
+                    }
                     ScrollView(.horizontal) {
                         HStack(spacing: 10) {
                             ForEach(days.indices, id: \.self) { i in
                                 dayColumn(day: days[i], index: i, prev: prevDay(i, days))
+                                    .id(i)
                             }
                         }
+                        .scrollTargetLayout()
                     }
                     .scrollIndicators(.hidden)
+                    .scrollPosition(id: $scrolledID, anchor: .center)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: linkedDayIndex) { _, newIndex in
+                withAnimation(.easeInOut(duration: 0.4)) {
+                    scrolledID = newIndex
+                }
             }
         }
     }
@@ -118,18 +137,32 @@ struct DailyScrollCard: View {
     }
 
     private func dayColumn(day: DailyWeather, index: Int, prev: (tmax: Double?, tmin: Double?)) -> some View {
-        Button {
+        let linked = index == linkedDayIndex
+        return Button {
             Haptics.tap()
-            onSelect(day)
+            if linked {
+                onSelect(day)
+            } else {
+                linkedDayIndex = index
+                onLinkDay(index)
+            }
         } label: {
             VStack(spacing: 7) {
                 dayColumnTop(day: day, index: index, prev: prev)
-                dayColumnBottom(day: day)
+                dayColumnBottom(day: day, index: index)
             }
             .frame(width: 96)
             .padding(.vertical, 12)
-            .background(Color.white.opacity(index == 0 ? 0.18 : 0.08),
+            .background(Color.white.opacity(linked ? 0.22 : 0.08),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(linked
+                                  ? Color(red: 0.30, green: 0.95, blue: 0.55).opacity(0.9)
+                                  : Color.clear,
+                                  lineWidth: 1.5)
+            }
+            .animation(.easeInOut(duration: 0.25), value: linked)
         }
         .buttonStyle(.plain)
     }
@@ -151,7 +184,7 @@ struct DailyScrollCard: View {
     }
 
     @ViewBuilder
-    private func dayColumnBottom(day: DailyWeather) -> some View {
+    private func dayColumnBottom(day: DailyWeather, index: Int) -> some View {
         Text("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundStyle(Color.white)
@@ -170,6 +203,13 @@ struct DailyScrollCard: View {
                 .font(.caption2.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(aqiColor(aqi).opacity(0.35), in: Capsule())
+                .foregroundStyle(Color.white)
+        }
+        if let conf = ConfidenceCalc.daily(day, index: index) {
+            Text("置信 \(conf.percent)%")
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(conf.color.opacity(0.35), in: Capsule())
                 .foregroundStyle(Color.white)
         }
     }
