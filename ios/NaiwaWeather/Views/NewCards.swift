@@ -123,39 +123,8 @@ struct DailyScrollCard: View {
             onSelect(day)
         } label: {
             VStack(spacing: 7) {
-                // 9 个子视图接近 ViewBuilder 上限，拆两组降低类型检查负担，UI 不变。
-                Group {
-                Text(WeatherFormat.weekdayLabel(dateString: day.date, isToday: index == 0))
-                    .font(.subheadline.weight(index == 0 ? .bold : .medium)).foregroundStyle(.white)
-                Text(WeatherFormat.monthDayLabel(dateString: day.date))
-                    .font(.caption2).foregroundStyle(.white.opacity(0.65))
-                changeTag(day: day, prev: prev)
-                Image(systemName: WeatherStyle.symbolName(condition: day.conditionDay ?? day.condition, isNight: false))
-                    .font(.title3)
-                    .foregroundStyle(WeatherStyle.symbolColor(condition: day.conditionDay ?? day.condition, isNight: false))
-                Text(day.conditionDay ?? day.condition ?? "--")
-                    .font(.caption).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
-                }
-                Group {
-                Text("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
-                    .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-                HStack(spacing: 3) {
-                    Image(systemName: "moon.fill").font(.caption2)
-                    Text(day.conditionNight ?? "--").font(.caption2).lineLimit(1)
-                }
-                .foregroundStyle(.white.opacity(0.75))
-                if let wind = day.windMaxKmh {
-                    Label(WeatherFormat.wind(wind), systemImage: "wind")
-                        .font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.75))
-                }
-                if let aqi = day.aqi {
-                    Text("AQI \(Int(aqi.rounded()))")
-                        .font(.caption2.weight(.semibold).monospacedDigit())
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(aqiColor(aqi).opacity(0.35), in: Capsule())
-                        .foregroundStyle(.white)
-                }
-                }
+                dayColumnTop(day: day, index: index, prev: prev)
+                dayColumnBottom(day: day)
             }
             .frame(width: 96)
             .padding(.vertical, 12)
@@ -163,6 +132,46 @@ struct DailyScrollCard: View {
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func dayColumnTop(day: DailyWeather, index: Int,
+                              prev: (tmax: Double?, tmin: Double?)) -> some View {
+        Text(WeatherFormat.weekdayLabel(dateString: day.date, isToday: index == 0))
+            .font(.subheadline.weight(index == 0 ? .bold : .medium))
+            .foregroundStyle(Color.white)
+        Text(WeatherFormat.monthDayLabel(dateString: day.date))
+            .font(.caption2).foregroundStyle(Color.white.opacity(0.65))
+        changeTag(day: day, prev: prev)
+        Image(systemName: WeatherStyle.symbolName(condition: day.conditionDay ?? day.condition, isNight: false))
+            .font(.title3)
+            .foregroundStyle(WeatherStyle.symbolColor(condition: day.conditionDay ?? day.condition, isNight: false))
+        Text(day.conditionDay ?? day.condition ?? "--")
+            .font(.caption).foregroundStyle(Color.white.opacity(0.9)).lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func dayColumnBottom(day: DailyWeather) -> some View {
+        Text("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Color.white)
+        HStack(spacing: 3) {
+            Image(systemName: "moon.fill").font(.caption2)
+            Text(day.conditionNight ?? "--").font(.caption2).lineLimit(1)
+        }
+        .foregroundStyle(Color.white.opacity(0.75))
+        if let wind = day.windMaxKmh {
+            Label(WeatherFormat.wind(wind), systemImage: "wind")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.75))
+        }
+        if let aqi = day.aqi {
+            Text("AQI \(Int(aqi.rounded()))")
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(aqiColor(aqi).opacity(0.35), in: Capsule())
+                .foregroundStyle(Color.white)
+        }
     }
 
     @ViewBuilder
@@ -212,10 +221,7 @@ struct SunMoonCard: View {
                 SunArcView(today: today, utcOffsetSeconds: response.utcOffsetSeconds)
                 Divider().overlay(Color.white.opacity(0.18))
                 events(today: today)
-                if let glow = glowText(today: today) {
-                    Label(glow, systemImage: "camera.fill")
-                        .font(.footnote).foregroundStyle(.white.opacity(0.9))
-                }
+                glowLabel(today: today)
                 Divider().overlay(Color.white.opacity(0.18))
                 CardTitle(text: "风向风力", systemImage: "wind")
                 WindCompassView(degree: response.extras?.windDirDegree,
@@ -227,45 +233,77 @@ struct SunMoonCard: View {
         }
     }
 
+    @ViewBuilder
+    private func glowLabel(today: DailyWeather?) -> some View {
+        if let glow = glowText(today: today) {
+            Label(glow, systemImage: "camera.fill")
+                .font(.footnote).foregroundStyle(Color.white.opacity(0.9))
+        }
+    }
+
+    private typealias SunMoonEvent = (name: String, symbol: String, time: String?)
+
     private func events(today: DailyWeather?) -> some View {
-        let items: [(String, String, String?)] = [
-            ("月落", "moonset.fill", today?.moonset),
-            ("日出", "sunrise.fill", today?.sunrise),
-            ("月出", "moonrise.fill", today?.moonrise),
-            ("日落", "sunset.fill", today?.sunset),
+        let items: [SunMoonEvent] = [
+            (name: "月落", symbol: "moonset.fill", time: today?.moonset),
+            (name: "日出", symbol: "sunrise.fill", time: today?.sunrise),
+            (name: "月出", symbol: "moonrise.fill", time: today?.moonrise),
+            (name: "日落", symbol: "sunset.fill", time: today?.sunset),
         ]
-        let sorted = items.sorted {
-            (WeatherFormat.parseISO8601($0.2) ?? .distantFuture) < (WeatherFormat.parseISO8601($1.2) ?? .distantFuture)
+        let sorted: [SunMoonEvent] = items.sorted { lhs, rhs in
+            let lhsDate = WeatherFormat.parseISO8601(lhs.time) ?? Date.distantFuture
+            let rhsDate = WeatherFormat.parseISO8601(rhs.time) ?? Date.distantFuture
+            return lhsDate < rhsDate
         }
         return HStack(spacing: 0) {
             ForEach(sorted.indices, id: \.self) { i in
-                VStack(spacing: 3) {
-                    Image(systemName: sorted[i].1)
-                        .foregroundStyle(sorted[i].0.contains("日") ? Color.yellow : Color(red: 0.85, green: 0.88, blue: 1.0))
-                    Text(sorted[i].0).font(.caption).foregroundStyle(.white.opacity(0.75))
-                    Text(WeatherFormat.timeLabel(iso8601: sorted[i].2, utcOffsetSeconds: response.utcOffsetSeconds) ?? "--")
-                        .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-                }
-                .frame(maxWidth: .infinity)
+                eventColumn(event: sorted[i])
             }
         }
+    }
+
+    private func eventColumn(event: SunMoonEvent) -> some View {
+        let iconColor: Color = event.name.contains("日")
+            ? Color.yellow
+            : Color(red: 0.85, green: 0.88, blue: 1.0)
+        return VStack(spacing: 3) {
+            Image(systemName: event.symbol)
+                .foregroundStyle(iconColor)
+            Text(event.name).font(.caption)
+                .foregroundStyle(Color.white.opacity(0.75))
+            Text(WeatherFormat.timeLabel(iso8601: event.time,
+                                         utcOffsetSeconds: response.utcOffsetSeconds) ?? "--")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Color.white)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     /// 蓝调/金色时刻 + 朝晚霞概率（本地估算：云量适中、湿度不高时概率高）。
     private func glowText(today: DailyWeather?) -> String? {
         guard let sunrise = WeatherFormat.parseISO8601(today?.sunrise),
               let sunset = WeatherFormat.parseISO8601(today?.sunset) else { return nil }
-        let fmt = { (d: Date) in
+        let fmt: (Date) -> String = { d in
             let f = DateFormatter()
             f.dateFormat = "HH:mm"
-            if let off = response.utcOffsetSeconds, let tz = TimeZone(secondsFromGMT: off) { f.timeZone = tz }
+            if let off = response.utcOffsetSeconds,
+               let tz = TimeZone(secondsFromGMT: off) {
+                f.timeZone = tz
+            }
             return f.string(from: d)
         }
-        let cloud = response.extras?.cloudCover ?? 40
-        let humidity = response.current?.humidity ?? 60
+        let cloud: Double = response.extras?.cloudCover ?? 40
+        let humidity: Double = response.current?.humidity ?? 60
         // 云量 20–70 最容易出霞，太晴没云、太阴全遮；湿度低更通透
-        let cloudScore = cloud < 20 ? cloud / 20 * 40 : (cloud <= 70 ? 40 + (cloud - 20) / 50 * 45 : max(85 - (cloud - 70) * 2.5, 5))
-        let humidityScore = max(0, (90 - humidity) / 90 * 15)
+        let cloudScore: Double
+        if cloud < 20 {
+            cloudScore = cloud / 20 * 40
+        } else if cloud <= 70 {
+            cloudScore = 40 + (cloud - 20) / 50 * 45
+        } else {
+            cloudScore = max(85 - (cloud - 70) * 2.5, 5)
+        }
+        let humidityScore: Double = max(0, (90 - humidity) / 90 * 15)
         let prob = Int(min(cloudScore + humidityScore, 95).rounded())
         let isMorning = Date() < sunrise.addingTimeInterval(3600)
         if isMorning {
@@ -288,29 +326,36 @@ struct HistoryCard: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
                 CardTitle(text: "历史天气 · 近一年月均温", systemImage: "chart.line.uptrend.xyaxis")
-                if let months {
-                    HistoryChartView(months: months)
-                    Text("Open-Meteo 历史数据，月均温中位数。")
-                        .font(.caption).foregroundStyle(.white.opacity(0.65))
-                } else if loading {
-                    HStack(spacing: 10) {
-                        ProgressView().tint(.white)
-                        Text("拉取中…").font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                    }
-                } else {
-                    Button {
-                        Task { await load() }
-                    } label: {
-                        Label("查看近一年每月温度", systemImage: "arrow.down.circle.fill")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(.white)
-                    }
-                    if let errorText {
-                        Text(errorText).font(.footnote).foregroundStyle(.orange)
-                    }
-                }
+                historyContent
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var historyContent: some View {
+        if let months {
+            HistoryChartView(months: months)
+            Text("Open-Meteo 历史数据，月均温中位数。")
+                .font(.caption).foregroundStyle(Color.white.opacity(0.65))
+        } else if loading {
+            HStack(spacing: 10) {
+                ProgressView().tint(Color.white)
+                Text("拉取中…").font(.subheadline)
+                    .foregroundStyle(Color.white.opacity(0.85))
+            }
+        } else {
+            Button {
+                Task { await load() }
+            } label: {
+                Label("查看近一年每月温度", systemImage: "arrow.down.circle.fill")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.white)
+            }
+            if let errorText {
+                Text(errorText).font(.footnote).foregroundStyle(Color.orange)
+            }
         }
     }
 
@@ -329,67 +374,118 @@ struct HistoryCard: View {
 struct HistoryChartView: View {
     let months: [HistoryMonth]
 
+    /// 有月均温的点：(月份, 均温)。显式类型，避免 compactMap 元组推断。
+    private var points: [(month: HistoryMonth, mean: Double)] {
+        var result: [(month: HistoryMonth, mean: Double)] = []
+        for m in months {
+            if let mean = m.mean {
+                result.append((month: m, mean: mean))
+            }
+        }
+        return result
+    }
+
     var body: some View {
-        let pts = months.compactMap { m in m.mean.map { (m, $0) } }
-        if pts.count < 2 {
-            Text("暂无历史数据").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+        if points.count < 2 {
+            Text("暂无历史数据").font(.subheadline)
+                .foregroundStyle(Color.white.opacity(0.8))
         } else {
             VStack(spacing: 4) {
                 GeometryReader { geo in
-                    let values = pts.map { $0.1 }
-                    let lo = (values.min() ?? 0) - 2
-                    let hi = (values.max() ?? 1) + 2
-                    let w = geo.size.width, h = geo.size.height
-                    let stepX = w / CGFloat(max(pts.count - 1, 1))
-                    ZStack {
-                        // 最高/最低带
-                        Path { path in
-                            var started = false
-                            for (i, p) in pts.enumerated() {
-                                guard let v = p.0.tmax else { continue }
-                                let pt = CGPoint(x: CGFloat(i) * stepX,
-                                                 y: h - CGFloat((v - lo) / max(hi - lo, 0.1)) * (h - 34) - 20)
-                                if started { path.addLine(to: pt) } else { path.move(to: pt); started = true }
-                            }
-                            for i in pts.indices.reversed() {
-                                let p = pts[i]
-                                guard let v = p.0.tmin else { continue }
-                                path.addLine(to: CGPoint(x: CGFloat(i) * stepX,
-                                                         y: h - CGFloat((v - lo) / max(hi - lo, 0.1)) * (h - 34) - 20))
-                            }
-                            path.closeSubpath()
-                        }
-                        .fill(Color.white.opacity(0.14))
-                        Path { path in
-                            for (i, p) in pts.enumerated() {
-                                let pt = CGPoint(x: CGFloat(i) * stepX,
-                                                 y: h - CGFloat((p.1 - lo) / max(hi - lo, 0.1)) * (h - 34) - 20)
-                                if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
-                            }
-                        }
-                        .stroke(LinearGradient(colors: [.cyan, .yellow, .orange],
-                                               startPoint: .leading, endPoint: .trailing),
-                                style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                        ForEach(pts.indices, id: \.self) { i in
-                            let p = pts[i]
-                            let x = CGFloat(i) * stepX
-                            let y = h - CGFloat((p.1 - lo) / max(hi - lo, 0.1)) * (h - 34) - 20
-                            Circle().fill(.white).frame(width: 5, height: 5).position(x: x, y: y)
-                            Text(WeatherFormat.temp(p.1))
-                                .font(.caption2.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.white)
-                                .position(x: min(max(x, 18), w - 18), y: max(y - 13, 8))
-                        }
-                    }
+                    chart(size: geo.size)
                 }
                 .frame(height: 130)
-                HStack(spacing: 0) {
-                    ForEach(pts.indices, id: \.self) { i in
-                        Text(monthLabel(pts[i].0.month))
-                            .font(.caption2).foregroundStyle(.white.opacity(0.65))
-                            .frame(maxWidth: .infinity)
-                    }
-                }
+                monthLabels
+            }
+        }
+    }
+
+    private func chart(size: CGSize) -> some View {
+        let pts = points
+        let values: [Double] = pts.map { $0.mean }
+        let lo = (values.min() ?? 0) - 2
+        let hi = (values.max() ?? 1) + 2
+        let w = size.width
+        let h = size.height
+        let stepX = w / CGFloat(max(pts.count - 1, 1))
+        return ZStack {
+            bandPath(pts: pts, lo: lo, hi: hi, height: h, stepX: stepX)
+                .fill(Color.white.opacity(0.14))
+            meanPath(pts: pts, lo: lo, hi: hi, height: h, stepX: stepX)
+                .stroke(LinearGradient(colors: [Color.cyan, Color.yellow, Color.orange],
+                                       startPoint: .leading, endPoint: .trailing),
+                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            dots(pts: pts, lo: lo, hi: hi, width: w, height: h, stepX: stepX)
+        }
+    }
+
+    private func yPosition(value: Double, lo: Double, hi: Double, height: CGFloat) -> CGFloat {
+        height - CGFloat((value - lo) / max(hi - lo, 0.1)) * (height - 34) - 20
+    }
+
+    /// 最高/最低带
+    private func bandPath(pts: [(month: HistoryMonth, mean: Double)],
+                          lo: Double, hi: Double,
+                          height: CGFloat, stepX: CGFloat) -> Path {
+        Path { path in
+            var started = false
+            for (i, p) in pts.enumerated() {
+                guard let v = p.month.tmax else { continue }
+                let pt = CGPoint(x: CGFloat(i) * stepX,
+                                 y: yPosition(value: v, lo: lo, hi: hi, height: height))
+                if started { path.addLine(to: pt) } else { path.move(to: pt); started = true }
+            }
+            for i in pts.indices.reversed() {
+                guard let v = pts[i].month.tmin else { continue }
+                path.addLine(to: CGPoint(x: CGFloat(i) * stepX,
+                                         y: yPosition(value: v, lo: lo, hi: hi, height: height)))
+            }
+            path.closeSubpath()
+        }
+    }
+
+    private func meanPath(pts: [(month: HistoryMonth, mean: Double)],
+                          lo: Double, hi: Double,
+                          height: CGFloat, stepX: CGFloat) -> Path {
+        Path { path in
+            for (i, p) in pts.enumerated() {
+                let pt = CGPoint(x: CGFloat(i) * stepX,
+                                 y: yPosition(value: p.mean, lo: lo, hi: hi, height: height))
+                if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+            }
+        }
+    }
+
+    private func dots(pts: [(month: HistoryMonth, mean: Double)],
+                      lo: Double, hi: Double,
+                      width: CGFloat, height: CGFloat, stepX: CGFloat) -> some View {
+        ForEach(pts.indices, id: \.self) { i in
+            dot(point: pts[i], index: i, lo: lo, hi: hi,
+                width: width, height: height, stepX: stepX)
+        }
+    }
+
+    @ViewBuilder
+    private func dot(point: (month: HistoryMonth, mean: Double), index i: Int,
+                     lo: Double, hi: Double,
+                     width: CGFloat, height: CGFloat, stepX: CGFloat) -> some View {
+        let x = CGFloat(i) * stepX
+        let y = yPosition(value: point.mean, lo: lo, hi: hi, height: height)
+        Circle().fill(Color.white).frame(width: 5, height: 5)
+            .position(x: x, y: y)
+        Text(WeatherFormat.temp(point.mean))
+            .font(.caption2.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Color.white)
+            .position(x: min(max(x, 18), width - 18), y: max(y - 13, 8))
+    }
+
+    private var monthLabels: some View {
+        HStack(spacing: 0) {
+            ForEach(points.indices, id: \.self) { i in
+                Text(monthLabel(points[i].month.month))
+                    .font(.caption2)
+                    .foregroundStyle(Color.white.opacity(0.65))
+                    .frame(maxWidth: .infinity)
             }
         }
     }

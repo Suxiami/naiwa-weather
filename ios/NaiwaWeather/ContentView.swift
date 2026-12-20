@@ -12,79 +12,7 @@ struct ContentView: View {
     @State private var selectedMetric: MetricKind?
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                WeatherStyle.skyGradient(for: viewModel.response)
-                    .ignoresSafeArea()
-                if SharedStore.effectsEnabled, let response = viewModel.response {
-                    WeatherEffectsView(
-                        condition: response.current?.condition,
-                        isNight: WeatherStyle.isNight(at: Date(), response: response)
-                    )
-                }
-
-                ScrollView {
-                    VStack(spacing: 16) {
-                        if !viewModel.isConfigured {
-                            onboardingCard
-                        } else if let response = viewModel.response {
-                            // 首屏拆成三组（每组 ≤8 个子视图）：ViewBuilder 上限 10 个，
-                            // 19 个塞一个 VStack 会编译失败/类型检查超时。UI 顺序不变。
-                            topCards(response: response)
-                            middleCards(response: response)
-                            bottomCards(response: response)
-                        } else if viewModel.isLoading {
-                            loadingView
-                        } else {
-                            emptyView
-                        }
-
-                        if let errorMessage = viewModel.errorMessage, viewModel.isConfigured {
-                            errorBanner(message: errorMessage)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 32)
-                }
-                .scrollIndicators(.hidden)
-                .refreshable {
-                    await viewModel.refresh(force: true)
-                    Haptics.success()
-                }
-            }
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Haptics.tap()
-                        showCities = true
-                    } label: {
-                        Image(systemName: "building.2.fill")
-                            .foregroundStyle(.white)
-                    }
-                    .accessibilityLabel("城市")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                            .foregroundStyle(.white)
-                    }
-                    .accessibilityLabel("设置")
-                }
-                if viewModel.isLoading {
-                    ToolbarItem(placement: .topBarLeading) {
-                        ProgressView()
-                            .tint(.white)
-                    }
-                }
-            }
-        }
+        mainContent
         .sheet(isPresented: $showSettings) {
             SettingsView {
                 Task { await viewModel.configurationDidChange() }
@@ -123,6 +51,97 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 Task { await viewModel.refreshIfStale() }
+            }
+        }
+    }
+
+    private var mainContent: some View {
+        NavigationStack {
+            ZStack {
+                WeatherStyle.skyGradient(for: viewModel.response)
+                    .ignoresSafeArea()
+                effectsLayer
+                scrollContent
+            }
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar { toolbarContent }
+        }
+    }
+
+    @ViewBuilder
+    private var effectsLayer: some View {
+        if SharedStore.effectsEnabled, let response = viewModel.response {
+            WeatherEffectsView(
+                condition: response.current?.condition,
+                isNight: WeatherStyle.isNight(at: Date(), response: response)
+            )
+        }
+    }
+
+    private var scrollContent: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                homeContent
+                if let errorMessage = viewModel.errorMessage, viewModel.isConfigured {
+                    errorBanner(message: errorMessage)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .scrollIndicators(.hidden)
+        .refreshable {
+            await viewModel.refresh(force: true)
+            Haptics.success()
+        }
+    }
+
+    @ViewBuilder
+    private var homeContent: some View {
+        if !viewModel.isConfigured {
+            onboardingCard
+        } else if let response = viewModel.response {
+            // 首屏拆成三组（每组 ≤8 个子视图）：ViewBuilder 上限 10 个，
+            // 19 个塞一个 VStack 会编译失败/类型检查超时。UI 顺序不变。
+            topCards(response: response)
+            middleCards(response: response)
+            bottomCards(response: response)
+        } else if viewModel.isLoading {
+            loadingView
+        } else {
+            emptyView
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                Haptics.tap()
+                showCities = true
+            } label: {
+                Image(systemName: "building.2.fill")
+                    .foregroundStyle(Color.white)
+            }
+            .accessibilityLabel("城市")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                showSettings = true
+            } label: {
+                Image(systemName: "gearshape.fill")
+                    .foregroundStyle(Color.white)
+            }
+            .accessibilityLabel("设置")
+        }
+        if viewModel.isLoading {
+            ToolbarItem(placement: .topBarLeading) {
+                ProgressView()
+                    .tint(Color.white)
             }
         }
     }
@@ -319,48 +338,60 @@ struct ContentView: View {
     private func warningsCard(warnings: [WeatherWarning], response: WeatherResponse) -> some View {
         VStack(spacing: 10) {
             ForEach(warnings) { warning in
-                GlassCard(cornerRadius: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                            Text(warning.title ?? "\(warning.type ?? "天气")预警")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                            Spacer()
-                            if let level = warning.level {
-                                Text(level)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(warningLevelColor(level), in: Capsule())
-                            }
-                        }
-                        if let text = warning.text, !text.isEmpty {
-                            Text(text)
-                                .font(.footnote)
-                                .foregroundStyle(.white.opacity(0.9))
-                        }
-                        HStack(spacing: 8) {
-                            if let sender = warning.sender {
-                                Text(sender)
-                            }
-                            if let expire = WeatherFormat.timeLabel(
-                                iso8601: warning.expireAt,
-                                utcOffsetSeconds: response.utcOffsetSeconds
-                            ) {
-                                Text("\(expire) 前有效")
-                            }
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.7))
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                warningCard(warning: warning, response: response)
             }
         }
+    }
+
+    private func warningCard(warning: WeatherWarning, response: WeatherResponse) -> some View {
+        GlassCard(cornerRadius: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                warningHeader(warning: warning)
+                if let text = warning.text, !text.isEmpty {
+                    Text(text)
+                        .font(.footnote)
+                        .foregroundStyle(Color.white.opacity(0.9))
+                }
+                warningFooter(warning: warning, response: response)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func warningHeader(warning: WeatherWarning) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color.orange)
+            Text(warning.title ?? "\(warning.type ?? "天气")预警")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.white)
+            Spacer()
+            if let level = warning.level {
+                Text(level)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(warningLevelColor(level), in: Capsule())
+            }
+        }
+    }
+
+    private func warningFooter(warning: WeatherWarning, response: WeatherResponse) -> some View {
+        HStack(spacing: 8) {
+            if let sender = warning.sender {
+                Text(sender)
+            }
+            if let expire = WeatherFormat.timeLabel(
+                iso8601: warning.expireAt,
+                utcOffsetSeconds: response.utcOffsetSeconds
+            ) {
+                Text("\(expire) 前有效")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(Color.white.opacity(0.7))
     }
 
     private func warningLevelColor(_ level: String) -> Color {
@@ -822,40 +853,53 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     CardTitle(text: "上下班天气", systemImage: "briefcase.fill")
                     ForEach(slots) { slot in
-                        let hour = WeatherInsights.slotWeather(slot: slot, response: response)
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(slot.name).font(.subheadline.weight(.medium)).foregroundStyle(.white)
-                                Text(slot.range).font(.caption).foregroundStyle(.white.opacity(0.7))
-                            }
-                            .frame(width: 96, alignment: .leading)
-                            if let hour {
-                                Image(systemName: WeatherStyle.symbolName(
-                                    condition: hour.condition,
-                                    isNight: WeatherStyle.isNight(unixTime: hour.time, response: response)))
-                                    .foregroundStyle(WeatherStyle.symbolColor(
-                                        condition: hour.condition,
-                                        isNight: WeatherStyle.isNight(unixTime: hour.time, response: response)))
-                                    .frame(width: 26)
-                                Text(hour.condition ?? "--").font(.subheadline).foregroundStyle(.white)
-                                Spacer()
-                                Text(WeatherFormat.temp(hour.temp))
-                                    .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-                                if (hour.rainProb ?? 0) >= 30 {
-                                    Label(WeatherFormat.percent(hour.rainProb), systemImage: "umbrella.fill")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
-                                }
-                            } else {
-                                Text("已过 / 暂无").font(.subheadline).foregroundStyle(.white.opacity(0.6))
-                                Spacer()
-                            }
-                        }
+                        commuteRow(slot: slot, response: response)
                     }
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+
+    private func commuteRow(slot: WeatherInsights.CommuteSlot,
+                            response: WeatherResponse) -> some View {
+        let hour = WeatherInsights.slotWeather(slot: slot, response: response)
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(slot.name).font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.white)
+                Text(slot.range).font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.7))
+            }
+            .frame(width: 96, alignment: .leading)
+            commuteRowDetail(hour: hour, response: response)
+        }
+    }
+
+    @ViewBuilder
+    private func commuteRowDetail(hour: HourlyWeather?,
+                                  response: WeatherResponse) -> some View {
+        if let hour {
+            let night = WeatherStyle.isNight(unixTime: hour.time, response: response)
+            Image(systemName: WeatherStyle.symbolName(condition: hour.condition, isNight: night))
+                .foregroundStyle(WeatherStyle.symbolColor(condition: hour.condition, isNight: night))
+                .frame(width: 26)
+            Text(hour.condition ?? "--").font(.subheadline)
+                .foregroundStyle(Color.white)
+            Spacer()
+            Text(WeatherFormat.temp(hour.temp))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Color.white)
+            if (hour.rainProb ?? 0) >= 30 {
+                Label(WeatherFormat.percent(hour.rainProb), systemImage: "umbrella.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
+            }
+        } else {
+            Text("已过 / 暂无").font(.subheadline)
+                .foregroundStyle(Color.white.opacity(0.6))
+            Spacer()
         }
     }
 
@@ -887,38 +931,66 @@ struct ContentView: View {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     CardTitle(text: "空气质量", systemImage: "aqi.medium")
-                    HStack(spacing: 16) {
-                        AQIGaugeView(aqi: aqi)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(air.category ?? "--")
-                                .font(.title3.weight(.semibold)).foregroundStyle(.white)
-                            if let primary = air.primaryPollutant {
-                                Text("首要污染物 \(primary)")
-                                    .font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                            }
-                            if let advice = air.advice {
-                                Text(advice).font(.footnote).foregroundStyle(.white.opacity(0.8))
-                            }
-                        }
-                        Spacer()
-                    }
-                    if let pollutants = air.pollutants, !pollutants.isEmpty {
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                            ForEach(pollutants) { item in
-                                VStack(spacing: 1) {
-                                    Text(item.name).font(.caption).foregroundStyle(.white.opacity(0.7))
-                                    Text(item.value.map { $0 < 10 ? String(format: "%.1f", $0) : "\(Int($0.rounded()))" } ?? "--")
-                                        .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-                                    Text(item.unit ?? "").font(.caption2).foregroundStyle(.white.opacity(0.55))
-                                }
-                            }
-                        }
-                    }
+                    airSummary(air: air, aqi: aqi)
+                    pollutantsGrid(air: air)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private func airSummary(air: AirQuality, aqi: Double) -> some View {
+        HStack(spacing: 16) {
+            AQIGaugeView(aqi: aqi)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(air.category ?? "--")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                if let primary = air.primaryPollutant {
+                    Text("首要污染物 \(primary)")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.white.opacity(0.85))
+                }
+                if let advice = air.advice {
+                    Text(advice).font(.footnote)
+                        .foregroundStyle(Color.white.opacity(0.8))
+                }
+            }
+            Spacer()
+        }
+    }
+
+    @ViewBuilder
+    private func pollutantsGrid(air: AirQuality) -> some View {
+        if let pollutants = air.pollutants, !pollutants.isEmpty {
+            let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(pollutants) { item in
+                    pollutantCell(item: item)
+                }
+            }
+        }
+    }
+
+    private func pollutantCell(item: Pollutant) -> some View {
+        VStack(spacing: 1) {
+            Text(item.name).font(.caption)
+                .foregroundStyle(Color.white.opacity(0.7))
+            Text(pollutantValueText(item: item))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Color.white)
+            Text(item.unit ?? "").font(.caption2)
+                .foregroundStyle(Color.white.opacity(0.55))
+        }
+    }
+
+    private func pollutantValueText(item: Pollutant) -> String {
+        guard let value = item.value else { return "--" }
+        if value < 10 {
+            return String(format: "%.1f", value)
+        }
+        return "\(Int(value.rounded()))"
     }
 
     // MARK: - 生活指数
