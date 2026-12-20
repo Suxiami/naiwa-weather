@@ -4,6 +4,8 @@ import SwiftUI
 struct WeatherEffectsView: View {
     let condition: String?
     let isNight: Bool
+    /// 滚动时暂停粒子，不和滚动抢主线程/GPU
+    var paused: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -24,7 +26,7 @@ struct WeatherEffectsView: View {
     }
 
     private var animatedBody: some View {
-        TimelineView(.animation(minimumInterval: frameInterval)) { timeline in
+        TimelineView(.animation(minimumInterval: frameInterval, paused: paused)) { timeline in
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 switch WeatherStyle.category(for: condition) {
@@ -162,10 +164,10 @@ struct CardAppear: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 22)
+            .offset(y: shown ? 0 : 12)
             .onAppear {
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.85)
-                    .delay(Double(index) * 0.06)) {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.9)
+                    .delay(Double(min(index, 4)) * 0.04)) {
                     shown = true
                 }
             }

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// 逐小时温度折线（带各源范围带）+ 降雨概率柱，纯 Path 画，不引第三方库。
+/// 逐小时温度折线（带各源范围带）+ 降雨概率柱，Canvas 一次画完。
+/// scrub 时只有指示线/气泡层重绘，底图 Equatable 跳过。
 struct HourlyChartView: View {
     let hours: [HourlyWeather]
     let utcOffsetSeconds: Int?
@@ -31,87 +32,11 @@ struct HourlyChartView: View {
     }
 
     private func chart(pts: [HourlyWeather], size: CGSize) -> some View {
-        let temps = pts.compactMap(\.temp)
-        let lo = (temps.min() ?? 0) - 1.5
-        let hi = (temps.max() ?? 1) + 1.5
-        let w = size.width, h = size.height
-        let stepX = w / CGFloat(max(pts.count - 1, 1))
-        func point(_ i: Int, _ v: Double) -> CGPoint {
-            CGPoint(x: CGFloat(i) * stepX, y: h - CGFloat((v - lo) / max(hi - lo, 0.1)) * (h - 34) - 20)
-        }
+        let stepX = size.width / CGFloat(max(pts.count - 1, 1))
         return ZStack {
-            // 降雨概率柱
-            ForEach(pts.indices, id: \.self) { i in
-                if let p = pts[i].rainProb, p > 0 {
-                    let bh = CGFloat(p / 100) * (h - 40)
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color(red: 0.45, green: 0.75, blue: 1.0).opacity(0.45))
-                        .frame(width: max(stepX * 0.55, 3), height: bh)
-                        .position(x: CGFloat(i) * stepX, y: h - bh / 2)
-                }
-            }
-            // 各源范围带
-            Path { path in
-                var started = false
-                for (i, pt) in pts.enumerated() {
-                    guard let r = pt.tempRange, r.count == 2 else { continue }
-                    let p = point(i, r[1])
-                    if started { path.addLine(to: p) } else { path.move(to: p); started = true }
-                }
-                for (i, pt) in pts.enumerated().reversed() {
-                    guard let r = pt.tempRange, r.count == 2 else { continue }
-                    path.addLine(to: point(i, r[0]))
-                }
-                path.closeSubpath()
-            }
-            .fill(Color.white.opacity(0.14))
-            // 温度线（平滑）
-            Path { path in
-                let points = pts.enumerated().map { point($0.offset, $0.element.temp ?? lo) }
-                path.move(to: points[0])
-                for i in 1..<points.count {
-                    let mid = CGPoint(x: (points[i - 1].x + points[i].x) / 2,
-                                      y: (points[i - 1].y + points[i].y) / 2)
-                    path.addQuadCurve(to: mid, control: points[i - 1])
-                    if i == points.count - 1 {
-                        path.addQuadCurve(to: points[i], control: mid)
-                    }
-                }
-            }
-            .stroke(
-                LinearGradient(colors: [.cyan, .yellow, .orange], startPoint: .leading, endPoint: .trailing),
-                style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
-            )
-            // 点 + 温度标注（每 3 小时）
-            ForEach(pts.indices, id: \.self) { i in
-                let p = point(i, pts[i].temp ?? lo)
-                Circle().fill(.white).frame(width: 5, height: 5).position(p)
-                if i % 3 == 0 {
-                    Text(WeatherFormat.temp(pts[i].temp))
-                        .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .position(x: p.x, y: p.y - 13)
-                }
-            }
-            // scrub 指示线 + 气泡
-            if let i = scrubIndex, pts.indices.contains(i) {
-                let p = point(i, pts[i].temp ?? lo)
-                Path { path in
-                    path.move(to: CGPoint(x: p.x, y: 0))
-                    path.addLine(to: CGPoint(x: p.x, y: h))
-                }
-                .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                Circle().fill(.white).frame(width: 9, height: 9)
-                    .overlay(Circle().stroke(Color.cyan, lineWidth: 2))
-                    .position(p)
-                Text("\(WeatherFormat.hourLabel(unixTime: pts[i].time, utcOffsetSeconds: utcOffsetSeconds)) \(WeatherFormat.temp(pts[i].temp))\((pts[i].rainProb ?? 0) > 0 ? " 💧" + WeatherFormat.percent(pts[i].rainProb) : "")")
-                    .font(.caption2.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Color.black.opacity(0.45), in: Capsule())
-                    .position(x: min(max(p.x, 44), w - 44), y: 12)
-            }
-            // 点按开详情，拖动 scrub 看数值
+            HourlyChartBase(pts: pts)
+                .equatable()
+            scrubOverlay(pts: pts, size: size, stepX: stepX)
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(
@@ -132,6 +57,119 @@ struct HourlyChartView: View {
                             scrubIndex = nil
                         }
                 )
+        }
+    }
+
+    @ViewBuilder
+    private func scrubOverlay(pts: [HourlyWeather], size: CGSize, stepX: CGFloat) -> some View {
+        if let i = scrubIndex, pts.indices.contains(i) {
+            let temps = pts.compactMap(\.temp)
+            let lo = (temps.min() ?? 0) - 1.5
+            let hi = (temps.max() ?? 1) + 1.5
+            let p = HourlyChartBase.point(i, pts[i].temp ?? lo, lo: lo, hi: hi,
+                                          width: size.width, height: size.height,
+                                          count: pts.count)
+            Path { path in
+                path.move(to: CGPoint(x: p.x, y: 0))
+                path.addLine(to: CGPoint(x: p.x, y: size.height))
+            }
+            .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            Circle().fill(.white).frame(width: 9, height: 9)
+                .overlay(Circle().stroke(Color.cyan, lineWidth: 2))
+                .position(p)
+            Text("\(WeatherFormat.hourLabel(unixTime: pts[i].time, utcOffsetSeconds: utcOffsetSeconds)) \(WeatherFormat.temp(pts[i].temp))\((pts[i].rainProb ?? 0) > 0 ? " 💧" + WeatherFormat.percent(pts[i].rainProb) : "")")
+                .font(.caption2.weight(.bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Color.black.opacity(0.45), in: Capsule())
+                .position(x: min(max(p.x, 44), size.width - 44), y: 12)
+        }
+    }
+}
+
+private struct HourlyChartBase: View, Equatable {
+    let pts: [HourlyWeather]
+
+    static func point(_ i: Int, _ v: Double, lo: Double, hi: Double,
+                      width: CGFloat, height: CGFloat, count: Int) -> CGPoint {
+        let stepX = width / CGFloat(max(count - 1, 1))
+        return CGPoint(x: CGFloat(i) * stepX,
+                       y: height - CGFloat((v - lo) / max(hi - lo, 0.1)) * (height - 34) - 20)
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            draw(context: &context, size: size)
+        }
+    }
+
+    private func draw(context: inout GraphicsContext, size: CGSize) {
+        let temps = pts.compactMap(\.temp)
+        let lo = (temps.min() ?? 0) - 1.5
+        let hi = (temps.max() ?? 1) + 1.5
+        let w = size.width
+        let h = size.height
+        let stepX = w / CGFloat(max(pts.count - 1, 1))
+        func point(_ i: Int, _ v: Double) -> CGPoint {
+            Self.point(i, v, lo: lo, hi: hi, width: w, height: h, count: pts.count)
+        }
+
+        // 降雨概率柱
+        for (i, pt) in pts.enumerated() {
+            guard let prob = pt.rainProb, prob > 0 else { continue }
+            let bh = CGFloat(prob / 100) * (h - 40)
+            let rect = CGRect(x: CGFloat(i) * stepX - max(stepX * 0.55, 3) / 2,
+                              y: h - bh, width: max(stepX * 0.55, 3), height: bh)
+            context.fill(Path(roundedRect: rect, cornerRadius: 2),
+                         with: .color(Color(red: 0.45, green: 0.75, blue: 1.0).opacity(0.45)))
+        }
+
+        // 各源范围带
+        var band = Path()
+        var started = false
+        for (i, pt) in pts.enumerated() {
+            guard let r = pt.tempRange, r.count == 2 else { continue }
+            let p = point(i, r[1])
+            if started { band.addLine(to: p) } else { band.move(to: p); started = true }
+        }
+        for (i, pt) in pts.enumerated().reversed() {
+            guard let r = pt.tempRange, r.count == 2 else { continue }
+            band.addLine(to: point(i, r[0]))
+        }
+        band.closeSubpath()
+        context.fill(band, with: .color(.white.opacity(0.14)))
+
+        // 温度线（平滑）
+        let points = pts.enumerated().map { point($0.offset, $0.element.temp ?? lo) }
+        if points.count > 1 {
+            var line = Path()
+            line.move(to: points[0])
+            for i in 1..<points.count {
+                let mid = CGPoint(x: (points[i - 1].x + points[i].x) / 2,
+                                  y: (points[i - 1].y + points[i].y) / 2)
+                line.addQuadCurve(to: mid, control: points[i - 1])
+                if i == points.count - 1 {
+                    line.addQuadCurve(to: points[i], control: mid)
+                }
+            }
+            context.stroke(line, with: .linearGradient(
+                Gradient(colors: [.cyan, .yellow, .orange]),
+                startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: w, y: 0)),
+                style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+        }
+
+        // 点 + 温度标注（每 3 小时）
+        for (i, pt) in pts.enumerated() {
+            let p = point(i, pt.temp ?? lo)
+            context.fill(Path(ellipseIn: CGRect(x: p.x - 2.5, y: p.y - 2.5,
+                                                width: 5, height: 5)),
+                         with: .color(.white))
+            if i % 3 == 0 {
+                let label = Text(WeatherFormat.temp(pt.temp))
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Color.white)
+                context.draw(label, at: CGPoint(x: p.x, y: p.y - 13), anchor: .center)
+            }
         }
     }
 }
@@ -207,7 +245,6 @@ struct SunArcView: View {
                         Image(systemName: isDay ? "sun.max.fill" : "moon.stars.fill")
                             .font(.title3)
                             .foregroundStyle(isDay ? .yellow : Color(red: 0.85, green: 0.88, blue: 1.0))
-                            .shadow(color: (isDay ? Color.yellow : Color.blue).opacity(0.7), radius: 8)
                             .position(x: x, y: y)
                     }
                 }

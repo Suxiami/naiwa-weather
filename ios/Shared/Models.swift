@@ -8,7 +8,7 @@ import Foundation
 // 数值字段都可能为 null，统一用 Optional。
 // sources 已由服务端按「国内源在前」排序，App / 小组件直接按序显示，不要重排。
 
-struct WeatherResponse: Codable {
+struct WeatherResponse: Codable, Equatable {
     var updatedAt: String?
     var timezone: String?
     var utcOffsetSeconds: Int?
@@ -27,12 +27,12 @@ struct WeatherResponse: Codable {
     var yesterdayHourly: [YesterdayHour]?
 }
 
-struct CoordinateDTO: Codable {
+struct CoordinateDTO: Codable, Equatable {
     var lat: Double?
     var lon: Double?
 }
 
-struct CurrentWeather: Codable {
+struct CurrentWeather: Codable, Equatable {
     var condition: String?
     var temp: Double?
     var feelsLike: Double?
@@ -45,7 +45,7 @@ struct CurrentWeather: Codable {
     var sources: [SourceCurrent]?
 }
 
-struct SourceCurrent: Codable, Identifiable {
+struct SourceCurrent: Codable, Identifiable, Equatable {
     var source: String
     var condition: String?
     var temp: Double?
@@ -54,7 +54,7 @@ struct SourceCurrent: Codable, Identifiable {
     var id: String { source }
 }
 
-struct HourlyWeather: Codable, Identifiable {
+struct HourlyWeather: Codable, Identifiable, Equatable {
     /// Unix 秒（整点）
     var time: Int64
     var condition: String?
@@ -78,7 +78,7 @@ struct HourlyWeather: Codable, Identifiable {
     var id: Int64 { time }
 }
 
-struct DailyWeather: Codable, Identifiable {
+struct DailyWeather: Codable, Identifiable, Equatable {
     /// 当地日期 "yyyy-MM-dd"
     var date: String
     var condition: String?
@@ -102,7 +102,7 @@ struct DailyWeather: Codable, Identifiable {
     var id: String { date }
 }
 
-struct SourceDaily: Codable, Identifiable {
+struct SourceDaily: Codable, Identifiable, Equatable {
     var source: String
     var condition: String?
     var tmax: Double?
@@ -112,7 +112,7 @@ struct SourceDaily: Codable, Identifiable {
     var id: String { source }
 }
 
-struct WeatherWarning: Codable, Identifiable {
+struct WeatherWarning: Codable, Identifiable, Equatable {
     var title: String?
     var sender: String?
     var level: String?
@@ -123,7 +123,7 @@ struct WeatherWarning: Codable, Identifiable {
     var id: String { (title ?? "") + "|" + (expireAt ?? "") + "|" + (type ?? "") }
 }
 
-struct SourceStatus: Codable, Identifiable {
+struct SourceStatus: Codable, Identifiable, Equatable {
     var source: String
     var ok: Bool
     var error: String?
@@ -132,14 +132,14 @@ struct SourceStatus: Codable, Identifiable {
 }
 
 
-struct MinutelyPoint: Codable, Identifiable {
+struct MinutelyPoint: Codable, Identifiable, Equatable {
     var time: Int64
     var precip: Double?
     var type: String?
     var id: Int64 { time }
 }
 
-struct WeatherExtras: Codable {
+struct WeatherExtras: Codable, Equatable {
     var pressure: Double?
     var visibilityKm: Double?
     var dewPoint: Double?
@@ -151,7 +151,7 @@ struct WeatherExtras: Codable {
     var precipMm: Double?
 }
 
-struct AirQuality: Codable {
+struct AirQuality: Codable, Equatable {
     var aqi: Double?
     var category: String?
     var level: String?
@@ -160,14 +160,14 @@ struct AirQuality: Codable {
     var pollutants: [Pollutant]?
 }
 
-struct Pollutant: Codable, Identifiable {
+struct Pollutant: Codable, Identifiable, Equatable {
     var name: String
     var value: Double?
     var unit: String?
     var id: String { name }
 }
 
-struct LifeIndex: Codable, Identifiable {
+struct LifeIndex: Codable, Identifiable, Equatable {
     var name: String
     var category: String?
     var level: String?
@@ -187,24 +187,24 @@ struct SavedCity: Codable, Identifiable, Equatable {
     var id: String { "\(name)|\(latitude)|\(longitude)" }
 }
 
-struct YesterdayWeather: Codable {
+struct YesterdayWeather: Codable, Equatable {
     var date: String?
     var condition: String?
     var tmax: Double?
     var tmin: Double?
 }
 
-struct YesterdayHour: Codable, Identifiable {
+struct YesterdayHour: Codable, Identifiable, Equatable {
     var time: Int64
     var temp: Double?
     var id: Int64 { time }
 }
 
-struct HistoryResponse: Codable {
+struct HistoryResponse: Codable, Equatable {
     var months: [HistoryMonth]
 }
 
-struct HistoryMonth: Codable, Identifiable {
+struct HistoryMonth: Codable, Identifiable, Equatable {
     var month: String
     var mean: Double?
     var tmax: Double?

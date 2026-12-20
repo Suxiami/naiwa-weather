@@ -85,71 +85,136 @@ struct TodayTomorrowCard: View {
     }
 }
 
-// MARK: - 7 天横滑卡
+// MARK: - 7 天横滑卡（与逐小时表共享滚动进度联动，见 ForecastLink）
 
 struct DailyScrollCard: View {
     let response: WeatherResponse
-    /// 与逐小时表联动高亮的天（双向绑定）
-    @Binding var linkedDayIndex: Int
-    /// 点天卡时请求逐小时表滚到那天的第一个小时
-    var onLinkDay: (Int) -> Void = { _ in }
+    @ObservedObject var link: ForecastLink
     var onSelect: (DailyWeather) -> Void = { _ in }
-    @State private var scrolledID: Int?
+    @State private var position = ScrollPosition()
+
+    private let days: [DailyWeather]
+    private let confidences: [Int?]
+    private let confidenceColors: [Color]
+
+    init(response: WeatherResponse, link: ForecastLink,
+         onSelect: @escaping (DailyWeather) -> Void = { _ in }) {
+        self.response = response
+        self.link = link
+        self.onSelect = onSelect
+        let days = Array((response.daily ?? []).prefix(7))
+        self.days = days
+        // 置信度 init 算一次，滚动/高亮变化不重算
+        let confs = days.indices.map { ConfidenceCalc.daily(days[$0], index: $0) }
+        self.confidences = confs.map { $0?.percent }
+        self.confidenceColors = confs.map { $0?.color ?? .white }
+    }
+
+    private struct Metrics: Equatable {
+        var offsetX: CGFloat
+        var containerW: CGFloat
+    }
 
     var body: some View {
-        let days = Array((response.daily ?? []).prefix(7))
         if !days.isEmpty {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         CardTitle(text: "未来 7 天", systemImage: "calendar")
                         Spacer()
-                        Text("点一天联动逐小时，再点看详情")
+                        Text("划天卡联动逐小时，再点看详情")
                             .font(.caption2)
                             .foregroundStyle(Color.white.opacity(0.55))
                     }
                     ScrollView(.horizontal) {
                         HStack(spacing: 10) {
                             ForEach(days.indices, id: \.self) { i in
-                                dayColumn(day: days[i], index: i, prev: prevDay(i, days))
-                                    .id(i)
+                                DayColumnCard(
+                                    day: days[i],
+                                    index: i,
+                                    prevTmax: prevTmax(i),
+                                    confidence: confidences[i],
+                                    confidenceColor: confidenceColors[i],
+                                    linked: i == link.dayIndex,
+                                    onTap: { tapDay(index: i) }
+                                )
+                                .equatable()
                             }
                         }
-                        .scrollTargetLayout()
                     }
                     .scrollIndicators(.hidden)
-                    .scrollPosition(id: $scrolledID, anchor: .center)
+                    .scrollPosition($position)
+                    .onScrollGeometryChange(for: Metrics.self) { geo in
+                        Metrics(offsetX: geo.contentOffset.x,
+                                containerW: geo.containerSize.width)
+                    } action: { _, metrics in
+                        link.dailyScrolled(offsetX: metrics.offsetX,
+                                           viewportW: metrics.containerW)
+                    }
+                    .onScrollPhaseChange { _, phase in
+                        switch phase {
+                        case .tracking, .interacting:
+                            link.userGrabbed(.daily)
+                        case .decelerating:
+                            link.userDecelerating(.daily)
+                        case .idle:
+                            link.userIdle(.daily)
+                        case .animating:
+                            break
+                        }
+                    }
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .onChange(of: linkedDayIndex) { _, newIndex in
-                withAnimation(.easeInOut(duration: 0.4)) {
-                    scrolledID = newIndex
+            .onReceive(link.dayRequests) { request in
+                if request.animated {
+                    withAnimation(.easeInOut(duration: 0.5)) {
+                        position.scrollTo(x: request.x)
+                    }
+                } else {
+                    position.scrollTo(x: request.x)
                 }
             }
         }
     }
 
-    private func prevDay(_ i: Int, _ days: [DailyWeather]) -> (tmax: Double?, tmin: Double?) {
-        if i > 0 { return (days[i - 1].tmax, days[i - 1].tmin) }
-        return (response.yesterday?.tmax, response.yesterday?.tmin)
+    private func prevTmax(_ i: Int) -> Double? {
+        i > 0 ? days[i - 1].tmax : response.yesterday?.tmax
     }
 
-    private func dayColumn(day: DailyWeather, index: Int, prev: (tmax: Double?, tmin: Double?)) -> some View {
-        let linked = index == linkedDayIndex
-        return Button {
-            Haptics.tap()
-            if linked {
-                onSelect(day)
-            } else {
-                linkedDayIndex = index
-                onLinkDay(index)
-            }
-        } label: {
+    private func tapDay(index: Int) {
+        Haptics.tap()
+        if index == link.dayIndex {
+            onSelect(days[index])
+        } else {
+            link.animateToDay(index)
+        }
+    }
+}
+
+/// 单张天卡。Equatable：联动滚动时只有高亮变化的那张重绘。
+private struct DayColumnCard: View, Equatable {
+    let day: DailyWeather
+    let index: Int
+    let prevTmax: Double?
+    let confidence: Int?
+    let confidenceColor: Color
+    let linked: Bool
+    var onTap: () -> Void = {}
+
+    static func == (lhs: DayColumnCard, rhs: DayColumnCard) -> Bool {
+        lhs.day == rhs.day && lhs.index == rhs.index
+            && lhs.prevTmax == rhs.prevTmax
+            && lhs.confidence == rhs.confidence
+            && lhs.linked == rhs.linked
+    }
+
+    var body: some View {
+        Button(action: onTap) {
             VStack(spacing: 7) {
-                dayColumnTop(day: day, index: index, prev: prev)
-                dayColumnBottom(day: day, index: index)
+                topPart
+                bottomPart
             }
             .frame(width: 96)
             .padding(.vertical, 12)
@@ -168,14 +233,13 @@ struct DailyScrollCard: View {
     }
 
     @ViewBuilder
-    private func dayColumnTop(day: DailyWeather, index: Int,
-                              prev: (tmax: Double?, tmin: Double?)) -> some View {
+    private var topPart: some View {
         Text(WeatherFormat.weekdayLabel(dateString: day.date, isToday: index == 0))
             .font(.subheadline.weight(index == 0 ? .bold : .medium))
             .foregroundStyle(Color.white)
         Text(WeatherFormat.monthDayLabel(dateString: day.date))
             .font(.caption2).foregroundStyle(Color.white.opacity(0.65))
-        changeTag(day: day, prev: prev)
+        changeTag
         Image(systemName: WeatherStyle.symbolName(condition: day.conditionDay ?? day.condition, isNight: false))
             .font(.title3)
             .foregroundStyle(WeatherStyle.symbolColor(condition: day.conditionDay ?? day.condition, isNight: false))
@@ -184,7 +248,7 @@ struct DailyScrollCard: View {
     }
 
     @ViewBuilder
-    private func dayColumnBottom(day: DailyWeather, index: Int) -> some View {
+    private var bottomPart: some View {
         Text("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundStyle(Color.white)
@@ -205,18 +269,18 @@ struct DailyScrollCard: View {
                 .background(aqiColor(aqi).opacity(0.35), in: Capsule())
                 .foregroundStyle(Color.white)
         }
-        if let conf = ConfidenceCalc.daily(day, index: index) {
-            Text("置信 \(conf.percent)%")
+        if let confidence {
+            Text("置信 \(confidence)%")
                 .font(.caption2.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(conf.color.opacity(0.35), in: Capsule())
+                .background(confidenceColor.opacity(0.35), in: Capsule())
                 .foregroundStyle(Color.white)
         }
     }
 
     @ViewBuilder
-    private func changeTag(day: DailyWeather, prev: (tmax: Double?, tmin: Double?)) -> some View {
-        if let tmax = day.tmax, let pmax = prev.tmax {
+    private var changeTag: some View {
+        if let tmax = day.tmax, let pmax = prevTmax {
             let diff = tmax - pmax
             if diff >= 2 {
                 tag("升温 \(Int(diff.rounded()))°", .orange)
@@ -245,6 +309,108 @@ struct DailyScrollCard: View {
         case ..<151: return .orange
         default: return .red
         }
+    }
+}
+
+// MARK: - 7 天列表（高亮跟随联动天，独立观察 link，不拖累整屏重绘）
+
+struct DailyListCard: View {
+    let response: WeatherResponse
+    @ObservedObject var link: ForecastLink
+    var onSelect: (DailyWeather) -> Void = { _ in }
+
+    var body: some View {
+        let days = Array((response.daily ?? []).prefix(7))
+        let weekMin = days.compactMap(\.tmin).min()
+        let weekMax = days.compactMap(\.tmax).max()
+        GlassCard {
+            VStack(alignment: .leading, spacing: 6) {
+                CardTitle(text: "7 天预报", systemImage: "calendar")
+                    .padding(.bottom, 4)
+                if days.isEmpty {
+                    Text("暂无逐日数据")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.8))
+                } else {
+                    ForEach(days.indices, id: \.self) { index in
+                        let day = days[index]
+                        Button {
+                            Haptics.tap()
+                            onSelect(day)
+                        } label: {
+                            dailyRow(day: day, isToday: index == 0,
+                                     weekMin: weekMin, weekMax: weekMax)
+                        }
+                        .buttonStyle(.plain)
+                        .background(index == link.dayIndex
+                                    ? Color.white.opacity(0.14) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        if index < days.count - 1 {
+                            Divider().overlay(Color.white.opacity(0.18))
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .animation(.easeInOut(duration: 0.25), value: link.dayIndex)
+        }
+    }
+
+    private func dailyRow(day: DailyWeather, isToday: Bool,
+                          weekMin: Double?, weekMax: Double?) -> some View {
+        HStack(spacing: 10) {
+            Text(WeatherFormat.weekdayLabel(dateString: day.date, isToday: isToday))
+                .font(.subheadline.weight(isToday ? .bold : .medium))
+                .foregroundStyle(.white)
+                .frame(width: 44, alignment: .leading)
+            VStack(spacing: 2) {
+                Image(systemName: WeatherStyle.symbolName(condition: day.condition, isNight: false))
+                    .foregroundStyle(WeatherStyle.symbolColor(condition: day.condition, isNight: false))
+                Text((day.rainProb ?? 0) > 0 ? WeatherFormat.percent(day.rainProb) : " ")
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
+            }
+            .frame(width: 40)
+            Text(WeatherFormat.temp(day.tmin))
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.white.opacity(0.8))
+                .frame(width: 40, alignment: .trailing)
+            temperatureBar(tmin: day.tmin, tmax: day.tmax,
+                           weekMin: weekMin, weekMax: weekMax)
+            Text(WeatherFormat.temp(day.tmax))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(width: 40, alignment: .leading)
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+    }
+
+    private func temperatureBar(tmin: Double?, tmax: Double?,
+                                weekMin: Double?, weekMax: Double?) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.black.opacity(0.22))
+                if let tmin, let tmax, let weekMin, let weekMax, weekMax > weekMin {
+                    let span = weekMax - weekMin
+                    let start = CGFloat((tmin - weekMin) / span)
+                    let width = max(CGFloat((tmax - tmin) / span), 0.04)
+                    Capsule()
+                        .fill(LinearGradient(
+                            colors: [
+                                Color(red: 0.35, green: 0.75, blue: 1.0),
+                                Color(red: 0.45, green: 0.90, blue: 0.75),
+                                Color(red: 1.0, green: 0.80, blue: 0.35),
+                                Color(red: 1.0, green: 0.55, blue: 0.30),
+                            ],
+                            startPoint: .leading, endPoint: .trailing))
+                        .frame(width: proxy.size.width * width)
+                        .offset(x: proxy.size.width * start)
+                }
+            }
+        }
+        .frame(height: 6)
     }
 }
 

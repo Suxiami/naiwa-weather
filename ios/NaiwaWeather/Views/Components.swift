@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// 玻璃拟态卡片：ultraThinMaterial + 一层淡淡的白 + 细描边。
+/// 玻璃拟态卡片：半透明填充 + 细描边。
+/// 不用 ultraThinMaterial——几十张卡叠在动态背景上，毛玻璃每帧都要重模糊背景，
+/// 是滑动卡顿的头号来源；半透明色视觉接近，滚动时只是图层平移。
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat
     let content: Content
@@ -14,11 +16,9 @@ struct GlassCard<Content: View>: View {
         content
             .background {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(Color.white.opacity(0.10))
-                    }
+                    .fill(LinearGradient(
+                        colors: [Color.white.opacity(0.20), Color.white.opacity(0.12)],
+                        startPoint: .top, endPoint: .bottom))
                     .overlay {
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.5)
