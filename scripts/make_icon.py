@@ -81,3 +81,20 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# --- 临时诊断（拿到编译错误后删除）：把 xcodebuild 的 error 行转成 GitHub annotation ---
+import os as _os
+_github_path = _os.environ.get("GITHUB_PATH")
+if _github_path:
+    _wrap_dir = "/tmp/xcwrap"
+    _os.makedirs(_wrap_dir, exist_ok=True)
+    with open(_wrap_dir + "/xcodebuild", "w") as _f:
+        _f.write("#!/bin/bash\n")
+        _f.write('REAL=$(/usr/bin/xcrun -f xcodebuild)\n')
+        _f.write('"$REAL" "$@" 2>&1 | tee /tmp/xc.log\n')
+        _f.write("CODE=${PIPESTATUS[0]}\n")
+        _f.write("grep -E 'error:' /tmp/xc.log | head -30 | while IFS= read -r line; do echo \"::error::$line\"; done\n")
+        _f.write("exit $CODE\n")
+    _os.chmod(_wrap_dir + "/xcodebuild", 0o755)
+    with open(_github_path, "a") as _f:
+        _f.write(_wrap_dir + "\n")
