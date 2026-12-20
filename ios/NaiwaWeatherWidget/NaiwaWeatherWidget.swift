@@ -208,6 +208,11 @@ struct WeatherWidgetView: View {
         HStack(spacing: 6) {
             Text(response.current?.condition ?? "--")
                 .font(.subheadline.weight(.medium))
+            if let feels = response.current?.feelsLike {
+                Text("体感 \(WeatherFormat.temp(feels))")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.9))
+            }
             if let votes = response.current?.votes {
                 Text("\(votes) 票")
                     .font(.caption.weight(.semibold))
@@ -295,7 +300,7 @@ struct WeatherWidgetView: View {
                     .font(.headline)
                     .lineLimit(1)
             }
-            Text("\(response.current?.condition ?? "--") · 最高 \(WeatherFormat.temp(response.daily?.first?.tmax)) 最低 \(WeatherFormat.temp(response.daily?.first?.tmin))")
+            Text("\(response.current?.condition ?? "--") · 体感 \(WeatherFormat.temp(response.current?.feelsLike)) · 最高 \(WeatherFormat.temp(response.daily?.first?.tmax)) 最低 \(WeatherFormat.temp(response.daily?.first?.tmin))")
                 .font(.caption)
             if let summary = response.minutelySummary, !summary.isEmpty {
                 Text(summary).font(.caption2).lineLimit(1)

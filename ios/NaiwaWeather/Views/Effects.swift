@@ -4,9 +4,27 @@ import SwiftUI
 struct WeatherEffectsView: View {
     let condition: String?
     let isNight: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// 雨雪要顺滑 30 帧；云/星/光晕动得慢，10 帧足够，省电。
+    private var frameInterval: Double {
+        switch WeatherStyle.category(for: condition) {
+        case .rain, .thunder, .snow: return 1 / 30
+        default: return 1 / 10
+        }
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+        if reduceMotion || scenePhase != .active {
+            Color.clear
+        } else {
+            animatedBody
+        }
+    }
+
+    private var animatedBody: some View {
+        TimelineView(.animation(minimumInterval: frameInterval)) { timeline in
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 switch WeatherStyle.category(for: condition) {

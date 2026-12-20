@@ -24,12 +24,19 @@ final class WeatherViewModel: ObservableObject {
 
     private let locationManager = LocationManager()
     private var lastFetchAt: Date?
+    private var refreshQueued = false
 
     private var staleInterval: TimeInterval { TimeInterval(SharedStore.refreshMinutes * 60) }
 
     init() {
         isConfigured = SharedStore.isConfigured
-        placeName = SharedStore.lastPlaceName ?? SharedStore.fallbackPlaceName
+        if let id = SharedStore.selectedCityID,
+           let city = SharedStore.savedCities.first(where: { $0.id == id }) {
+            selectedCity = city
+            placeName = city.name
+        } else {
+            placeName = SharedStore.lastPlaceName ?? SharedStore.fallbackPlaceName
+        }
         // 先用缓存秒开首屏，网络回来再覆盖。
         response = SharedStore.cachedResponse()
         if response != nil {
@@ -56,8 +63,14 @@ final class WeatherViewModel: ObservableObject {
     }
 
     func selectCity(_ city: SavedCity?) async {
+        guard selectedCity?.id != city?.id else { return }
         selectedCity = city
+        SharedStore.selectedCityID = city?.id
         lastFetchAt = nil
+        // 切换后旧城市数据不能冒充新城市：先清空，界面走 loading。
+        response = nil
+        errorMessage = nil
+        if let city { placeName = city.name }
         await refresh(force: true)
     }
 
@@ -81,7 +94,11 @@ final class WeatherViewModel: ObservableObject {
             return
         }
         isConfigured = true
-        guard !isLoading else { return }
+        guard !isLoading else {
+            // 正在拉取时又切城市/下拉：排队，当前这轮结束立刻再拉，不丢请求。
+            if force { refreshQueued = true }
+            return
+        }
         if !force, let lastFetchAt,
            Date().timeIntervalSince(lastFetchAt) < staleInterval,
            response != nil {
@@ -89,7 +106,13 @@ final class WeatherViewModel: ObservableObject {
         }
 
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            if refreshQueued {
+                refreshQueued = false
+                Task { await refresh(force: true) }
+            }
+        }
 
         // 1. 定位（失败回退上次坐标，再失败回退龙岩新罗）。
         var latitude = SharedStore.fallbackLatitude
@@ -142,7 +165,10 @@ final class WeatherViewModel: ObservableObject {
             errorMessage = nil
             lastFetchAt = Date()
             // 原始 JSON 存共享缓存，小组件拉不到时兜底。
-            SharedStore.saveCachedResponse(result.rawData)
+            // 只存跟随定位的数据：收藏城市数据存进去会让小组件地名和数据对不上。
+            if selectedCity == nil {
+                SharedStore.saveCachedResponse(result.rawData)
+            }
         } catch {
             errorMessage = error.localizedDescription
             // 拉失败但有缓存时继续展示缓存，只在顶部提示错误。

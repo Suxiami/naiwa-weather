@@ -86,13 +86,15 @@ enum WeatherInsights {
 
     /// 某时段在逐小时里的代表数据（取时段内降雨概率最高/温度中位的那条近似）。
     static func slotWeather(slot: CommuteSlot, response: WeatherResponse) -> HourlyWeather? {
-        let offset = response.utcOffsetSeconds
+        let offset = Int64(response.utcOffsetSeconds ?? TimeZone.current.secondsFromGMT())
+        // 只看今天（接口时区）的时段：晚上打开时，明早的时段不能冒充今天早上。
+        let todayIndex = Int64(Date().timeIntervalSince1970) + offset
+        let todayStart = todayIndex - todayIndex % 86400 - offset
         let todayHours = (response.hourly ?? []).filter {
-            let h = WeatherFormat.hourOfDay(unixTime: $0.time, utcOffsetSeconds: offset)
+            guard $0.time >= todayStart, $0.time < todayStart + 86400 else { return false }
+            let h = WeatherFormat.hourOfDay(unixTime: $0.time, utcOffsetSeconds: response.utcOffsetSeconds)
             return h >= slot.startHour && h <= slot.endHour
         }
-        // 只取今天的：逐小时从现在起，取前 24 条里匹配的第一组
-        let firstDay = Array(todayHours.prefix(3))
-        return firstDay.max { ($0.rainProb ?? 0) < ($1.rainProb ?? 0) } ?? firstDay.first
+        return todayHours.max { ($0.rainProb ?? 0) < ($1.rainProb ?? 0) }
     }
 }

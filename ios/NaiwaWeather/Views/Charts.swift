@@ -5,6 +5,7 @@ struct HourlyChartView: View {
     let hours: [HourlyWeather]
     let utcOffsetSeconds: Int?
     var onSelect: (HourlyWeather) -> Void = { _ in }
+    @State private var scrubIndex: Int?
 
     var body: some View {
         let pts = Array(hours.prefix(24)).filter { $0.temp != nil }
@@ -92,14 +93,45 @@ struct HourlyChartView: View {
                         .position(x: p.x, y: p.y - 13)
                 }
             }
-            // 点击选小时
-            HStack(spacing: 0) {
-                ForEach(pts.indices, id: \.self) { i in
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture { Haptics.tap(); onSelect(pts[i]) }
+            // scrub 指示线 + 气泡
+            if let i = scrubIndex, pts.indices.contains(i) {
+                let p = point(i, pts[i].temp ?? lo)
+                Path { path in
+                    path.move(to: CGPoint(x: p.x, y: 0))
+                    path.addLine(to: CGPoint(x: p.x, y: h))
                 }
+                .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                Circle().fill(.white).frame(width: 9, height: 9)
+                    .overlay(Circle().stroke(Color.cyan, lineWidth: 2))
+                    .position(p)
+                Text("\(WeatherFormat.hourLabel(unixTime: pts[i].time, utcOffsetSeconds: utcOffsetSeconds)) \(WeatherFormat.temp(pts[i].temp))\((pts[i].rainProb ?? 0) > 0 ? " 💧" + WeatherFormat.percent(pts[i].rainProb) : "")")
+                    .font(.caption2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Color.black.opacity(0.45), in: Capsule())
+                    .position(x: min(max(p.x, 44), w - 44), y: 12)
             }
+            // 点按开详情，拖动 scrub 看数值
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let i = Int((value.location.x / max(stepX, 1)).rounded())
+                            let clamped = min(max(i, 0), pts.count - 1)
+                            if scrubIndex != clamped {
+                                scrubIndex = clamped
+                                Haptics.tap()
+                            }
+                        }
+                        .onEnded { value in
+                            let moved = abs(value.translation.width) + abs(value.translation.height)
+                            if moved < 8, let i = scrubIndex {
+                                onSelect(pts[i])
+                            }
+                            scrubIndex = nil
+                        }
+                )
         }
     }
 }

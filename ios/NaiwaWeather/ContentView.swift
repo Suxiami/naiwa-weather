@@ -240,6 +240,16 @@ struct ContentView: View {
                 .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                 .padding(.leading, 18) // 抵消度号占宽，让数字视觉居中
 
+            if let feels = current?.feelsLike {
+                Text("体感 \(WeatherFormat.temp(feels))")
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.22), in: Capsule())
+                    .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+            }
+
             HStack(spacing: 8) {
                 Text(current?.condition ?? "--")
                     .font(.title3.weight(.medium))
@@ -356,9 +366,9 @@ struct ContentView: View {
         let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
         return LazyVGrid(columns: columns, spacing: 12) {
             metricCell(
-                title: "体感温度",
-                systemImage: "thermometer.medium",
-                value: WeatherFormat.temp(current?.feelsLike)
+                title: "风向",
+                systemImage: "location.north.line.fill",
+                value: WeatherFormat.windDirectionName(degree: response.extras?.windDirDegree)
             )
             metricCell(
                 title: "湿度",

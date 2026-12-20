@@ -21,6 +21,7 @@ enum SharedStore {
         static let savedCities = "savedCities"
         static let hapticsEnabled = "hapticsEnabled"
         static let effectsEnabled = "effectsEnabled"
+        static let selectedCityID = "selectedCityID"
     }
 
     /// 龙岩新罗兜底坐标（定位与上次坐标都不可用时使用）。
@@ -138,6 +139,15 @@ enum SharedStore {
             if let data = try? JSONEncoder().encode(newValue) {
                 defaults.set(data, forKey: Key.savedCities)
             }
+        }
+    }
+
+    /// 当前选中的收藏城市 id；nil = 跟随定位。重启后恢复，避免缓存是城市数据却显示定位地名。
+    static var selectedCityID: String? {
+        get { defaults.string(forKey: Key.selectedCityID) }
+        set {
+            if let newValue { defaults.set(newValue, forKey: Key.selectedCityID) }
+            else { defaults.removeObject(forKey: Key.selectedCityID) }
         }
     }
 
