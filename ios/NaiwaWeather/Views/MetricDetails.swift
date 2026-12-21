@@ -1,8 +1,10 @@
 import SwiftUI
 
 /// 首页四宫格指标，点开详情。曲线全部用已有逐小时数据本地画，零新增调用。
-enum MetricKind: String, Identifiable {
-    case feels, wind, humidity, air
+/// 四宫格每格显示什么可编辑（长按卡片），选择存 SharedStore。
+/// 默认不用体感（头部已有体感胶囊，避免重复），默认紫外线/风力/湿度/空气。
+enum MetricKind: String, Identifiable, CaseIterable {
+    case uv, wind, humidity, air, feels, rain, sun, pressure, visibility, dewPoint
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -10,7 +12,119 @@ enum MetricKind: String, Identifiable {
         case .wind: return "风力阵风"
         case .humidity: return "湿度"
         case .air: return "空气质量"
+        case .uv: return "紫外线"
+        case .rain: return "降雨概率"
+        case .sun: return "日出日落"
+        case .pressure: return "气压"
+        case .visibility: return "能见度"
+        case .dewPoint: return "露点"
         }
+    }
+    var systemImage: String {
+        switch self {
+        case .feels: return "thermometer.medium"
+        case .wind: return "wind"
+        case .humidity: return "humidity.fill"
+        case .air: return "aqi.medium"
+        case .uv: return "sun.max.fill"
+        case .rain: return "drop.fill"
+        case .sun: return "sun.and.horizon.fill"
+        case .pressure: return "gauge.medium"
+        case .visibility: return "eye.fill"
+        case .dewPoint: return "drop.degreesign.fill"
+        }
+    }
+
+    static let defaultGrid: [MetricKind] = [.uv, .wind, .humidity, .air]
+
+    /// 四宫格卡片上的大值 + 副行。
+    func cardValue(response: WeatherResponse) -> (value: String, sub: String) {
+        let extras = response.extras
+        switch self {
+        case .feels:
+            return (WeatherFormat.temp(response.current?.feelsLike),
+                    "实际 \(WeatherFormat.temp(response.current?.temp))")
+        case .wind:
+            return (WeatherFormat.wind(response.current?.windKmh),
+                    "阵风 \(WeatherFormat.wind(extras?.windGustKmh))")
+        case .humidity:
+            return (WeatherFormat.percent(response.current?.humidity),
+                    "露点 \(WeatherFormat.temp(extras?.dewPoint))")
+        case .air:
+            return (response.airQuality?.aqi.map { "AQI \(Int($0.rounded()))" } ?? "--",
+                    response.airQuality?.category ?? "")
+        case .uv:
+            let uv = extras?.uvIndex ?? response.daily?.first?.uvMax
+            let peak = response.daily?.first?.uvMax
+            return (uv.map { "\(Int($0.rounded())) \(Self.uvLevel($0))" } ?? "--",
+                    peak.map { "今日峰值 \(Int($0.rounded()))" } ?? "")
+        case .rain:
+            let now = response.hourly?.first?.rainProb
+            let today = response.daily?.first?.rainProb
+            return (WeatherFormat.percent(now),
+                    today.map { "今日最高 \(WeatherFormat.percent($0))" } ?? "")
+        case .sun:
+            return Self.sunCardValue(response: response)
+        case .pressure:
+            return (extras?.pressure.map { "\(Int($0.rounded())) hPa" } ?? "--",
+                    Self.pressureNote(extras?.pressure))
+        case .visibility:
+            return (extras?.visibilityKm.map { "\(Int($0.rounded())) km" } ?? "--",
+                    Self.visibilityNote(extras?.visibilityKm))
+        case .dewPoint:
+            return (WeatherFormat.temp(extras?.dewPoint),
+                    "湿度 \(WeatherFormat.percent(response.current?.humidity))")
+        }
+    }
+
+    static func uvLevel(_ uv: Double) -> String {
+        switch uv {
+        case ..<1: return "无"
+        case ..<3: return "很弱"
+        case ..<6: return "弱"
+        case ..<8: return "中等"
+        case ..<11: return "强"
+        default: return "极强"
+        }
+    }
+
+    private static func pressureNote(_ p: Double?) -> String {
+        guard let p else { return "" }
+        if p < 1000 { return "偏低" }
+        if p > 1025 { return "偏高" }
+        return "正常范围"
+    }
+
+    private static func visibilityNote(_ km: Double?) -> String {
+        guard let km else { return "" }
+        switch km {
+        case ..<1: return "很差，注意出行"
+        case ..<5: return "较差"
+        case ..<10: return "一般"
+        case ..<20: return "良好"
+        default: return "通透"
+        }
+    }
+
+    /// 下一个日出/日落事件做大值，另一事件做副行。
+    private static func sunCardValue(response: WeatherResponse) -> (value: String, sub: String) {
+        let today = response.daily?.first
+        let offset = response.utcOffsetSeconds
+        let sunrise = WeatherFormat.parseISO8601(today?.sunrise)
+        let sunset = WeatherFormat.parseISO8601(today?.sunset)
+        let sunriseText = WeatherFormat.timeLabel(iso8601: today?.sunrise, utcOffsetSeconds: offset)
+        let sunsetText = WeatherFormat.timeLabel(iso8601: today?.sunset, utcOffsetSeconds: offset)
+        let now = Date()
+        if let sunrise, now < sunrise {
+            return ("日出 \(sunriseText ?? "--")", "日落 \(sunsetText ?? "--")")
+        }
+        if let sunset, now < sunset {
+            return ("日落 \(sunsetText ?? "--")", "日出 \(sunriseText ?? "--")")
+        }
+        // 已日落：明天日出（逐日第二天）
+        let tomorrow = response.daily?.dropFirst().first
+        let tomorrowText = WeatherFormat.timeLabel(iso8601: tomorrow?.sunrise, utcOffsetSeconds: offset)
+        return ("日出 \(tomorrowText ?? "--")", "明日 · 今天日落 \(sunsetText ?? "--")")
     }
 }
 
@@ -68,6 +182,31 @@ struct MetricDetailView: View {
             statsRow(values: hours.compactMap { $0.humidity }, unit: "%")
         case .air:
             airChartContent
+        case .uv:
+            SeriesChartView(values: hours.map { $0.uvIndex },
+                            fallback: nil,
+                            color: .orange, unit: "",
+                            utcOffsetSeconds: response.utcOffsetSeconds,
+                            times: times)
+            statsRow(values: hours.compactMap { $0.uvIndex }, unit: "")
+        case .rain:
+            SeriesChartView(values: hours.map { $0.rainProb },
+                            fallback: hours.map { $0.rainProbMax },
+                            color: .blue, unit: "%",
+                            utcOffsetSeconds: response.utcOffsetSeconds,
+                            times: times)
+            Text("实线为多源共识概率，浅色为各源最高值").font(.caption).foregroundStyle(.secondary)
+        case .pressure:
+            SeriesChartView(values: hours.map { $0.pressure },
+                            fallback: nil,
+                            color: .purple, unit: " hPa",
+                            utcOffsetSeconds: response.utcOffsetSeconds,
+                            times: times)
+            statsRow(values: hours.compactMap { $0.pressure }, unit: " hPa")
+        case .sun, .visibility, .dewPoint:
+            // 这三项接口没有逐小时序列，不编曲线，看下方说明。
+            Text("暂无逐小时曲线数据。")
+                .font(.subheadline).foregroundStyle(.secondary)
         }
     }
 
@@ -94,6 +233,19 @@ struct MetricDetailView: View {
         case .wind: windHeadline
         case .humidity: humidityHeadline
         case .air: airHeadline
+        case .uv, .rain, .sun, .pressure, .visibility, .dewPoint:
+            genericHeadline
+        }
+    }
+
+    private var genericHeadline: some View {
+        let card = kind.cardValue(response: response)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(card.value)
+                .font(.title.weight(.semibold))
+            if !card.sub.isEmpty {
+                Text(card.sub).font(.subheadline).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -172,6 +324,70 @@ struct MetricDetailView: View {
         case .wind: windExtra
         case .humidity: humidityExtra
         case .air: airExtra
+        case .uv: uvExtra
+        case .rain: rainExtra
+        case .sun: sunExtra
+        case .pressure: pressureExtra
+        case .visibility: visibilityExtra
+        case .dewPoint: dewPointExtra
+        }
+    }
+
+    private var uvExtra: some View {
+        Section("说明") {
+            Text("紫外线指数越高越要防晒：3–5 涂防晒，6–7 再加帽子墨镜，8 以上尽量避开正午户外。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private var rainExtra: some View {
+        Section("说明") {
+            Text("降雨概率是多家数据源投票后的共识中位数，各源最高值见曲线浅色线；概率高不等于雨大。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var sunExtra: some View {
+        Section("今天") {
+            sunRow("日出", response.daily?.first?.sunrise)
+            sunRow("日落", response.daily?.first?.sunset)
+            sunRow("月出", response.daily?.first?.moonrise)
+            sunRow("月落", response.daily?.first?.moonset)
+            if let phase = response.daily?.first?.moonPhase, !phase.isEmpty {
+                HStack { Text("月相"); Spacer(); Text(phase).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private func sunRow(_ name: String, _ iso: String?) -> some View {
+        HStack {
+            Text(name)
+            Spacer()
+            Text(WeatherFormat.timeLabel(iso8601: iso,
+                                         utcOffsetSeconds: response.utcOffsetSeconds) ?? "--")
+                .monospacedDigit().foregroundStyle(.secondary)
+        }
+    }
+
+    private var pressureExtra: some View {
+        Section("说明") {
+            Text("海平面气压标准值约 1013 hPa。气压快速下降常预示天气转差，持续升高多为晴好。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private var visibilityExtra: some View {
+        Section("说明") {
+            Text("能见度低于 1 km 为雾，行车要开雾灯放慢速度；10 km 以上视野良好。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private var dewPointExtra: some View {
+        Section("说明") {
+            Text("露点是空气冷却到饱和的温度，越接近气温越潮湿闷热，也越容易起雾结露。")
+                .font(.footnote).foregroundStyle(.secondary)
         }
     }
 
@@ -255,6 +471,72 @@ struct MetricDetailView: View {
         VStack(spacing: 1) {
             Text(label).font(.caption).foregroundStyle(.secondary)
             Text("\(Int(value.rounded()))\(unit)").font(.headline.monospacedDigit())
+        }
+    }
+}
+
+/// 四宫格编辑：四格各选一个指标，选了别格已有的就两格交换，不出现重复。
+struct MetricGridEditorView: View {
+    @Binding var kinds: [MetricKind]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(kinds.indices, id: \.self) { slot in
+                        slotRow(slot: slot)
+                    }
+                } footer: {
+                    Text("长按首页任意一张指标卡也能打开这里。选择会保存，下次打开还是这样。")
+                }
+                Section {
+                    Button("恢复默认（紫外线/风力/湿度/空气）") {
+                        kinds = MetricKind.defaultGrid
+                    }
+                }
+            }
+            .navigationTitle("编辑四宫格")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func slotRow(slot: Int) -> some View {
+        HStack {
+            Text("第 \(slot + 1) 格").foregroundStyle(.secondary)
+            Spacer()
+            Menu {
+                ForEach(MetricKind.allCases) { kind in
+                    Button {
+                        select(kind, slot: slot)
+                    } label: {
+                        if kinds[slot] == kind {
+                            Label(kind.title, systemImage: "checkmark")
+                        } else {
+                            Label(kind.title, systemImage: kind.systemImage)
+                        }
+                    }
+                }
+            } label: {
+                Label(kinds[slot].title, systemImage: kinds[slot].systemImage)
+                    .font(.body.weight(.medium))
+            }
+        }
+    }
+
+    private func select(_ kind: MetricKind, slot: Int) {
+        Haptics.tap()
+        if let other = kinds.firstIndex(of: kind), other != slot {
+            kinds.swapAt(slot, other)
+        } else {
+            kinds[slot] = kind
         }
     }
 }

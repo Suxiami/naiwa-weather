@@ -23,6 +23,7 @@ enum SharedStore {
         static let hapticsEnabled = "hapticsEnabled"
         static let effectsEnabled = "effectsEnabled"
         static let selectedCityID = "selectedCityID"
+        static let metricGridKinds = "metricGridKinds"
     }
 
     /// 龙岩新罗兜底坐标（定位与上次坐标都不可用时使用）。
@@ -159,6 +160,12 @@ enum SharedStore {
             if let newValue { defaults.set(newValue, forKey: Key.selectedCityID) }
             else { defaults.removeObject(forKey: Key.selectedCityID) }
         }
+    }
+
+    /// 首页四宫格四格指标的 rawValue（MetricKind 在 App target，这里只存字符串）。
+    static var metricGridKindRaws: [String]? {
+        get { defaults.stringArray(forKey: Key.metricGridKinds) }
+        set { defaults.set(newValue, forKey: Key.metricGridKinds) }
     }
 
     static var cachedAt: Date? {

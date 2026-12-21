@@ -18,11 +18,9 @@ struct TempChangeCard: View {
                             .font(.title2)
                             .foregroundStyle(diff < 0 ? Color.cyan : Color.orange)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(diff < 0
-                                 ? "今天比昨天冷 \(Int(abs(diff).rounded()))°，注意增减衣物"
-                                 : "今天比昨天热 \(Int(diff.rounded()))°，可以少穿点")
+                            Text(headline(diff: diff))
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                            Text("昨天最高 \(WeatherFormat.temp(ymax)) · 今天最高 \(WeatherFormat.temp(tmax))")
+                            Text(subtitle(ymax: ymax, tmax: tmax))
                                 .font(.caption).foregroundStyle(.white.opacity(0.75))
                         }
                         Spacer()
@@ -31,6 +29,47 @@ struct TempChangeCard: View {
                 }
             }
         }
+    }
+
+    /// 穿衣话术必须结合绝对体感，不能只看和昨天的温差：
+    /// 体感 12° 就算比昨天热 3° 也还是冷，绝不能劝人少穿。
+    /// 「少穿」只在体感足够暖（≥18°）时才说。
+    private func headline(diff: Double) -> String {
+        let feels = response.current?.feelsLike ?? response.current?.temp
+        let n = Int(abs(diff).rounded())
+        if diff > 0 {
+            guard let feels else { return "今天比昨天热 \(n)°" }
+            switch feels {
+            case ..<10:
+                return "比昨天暖一点，但还是很冷，注意保暖"
+            case ..<18:
+                return "比昨天暖 \(n)°，但体感仍凉，别急着减衣"
+            case ..<26:
+                return "今天比昨天热 \(n)°，可以少穿一点"
+            default:
+                return "今天比昨天热 \(n)°，注意防晒补水"
+            }
+        } else {
+            guard let feels else { return "今天比昨天冷 \(n)°，注意增减衣物" }
+            switch feels {
+            case ..<10:
+                return "今天比昨天冷 \(n)°，多穿点，注意保暖"
+            case ..<18:
+                return "今天比昨天冷 \(n)°，记得加件外套"
+            case ..<26:
+                return "今天比昨天凉 \(n)°，早晚加一层"
+            default:
+                return "今天比昨天凉快 \(n)°"
+            }
+        }
+    }
+
+    private func subtitle(ymax: Double, tmax: Double) -> String {
+        var text = "昨天最高 \(WeatherFormat.temp(ymax)) · 今天最高 \(WeatherFormat.temp(tmax))"
+        if let feels = response.current?.feelsLike {
+            text += " · 现在体感 \(WeatherFormat.temp(feels))"
+        }
+        return text
     }
 }
 

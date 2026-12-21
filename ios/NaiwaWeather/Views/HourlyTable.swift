@@ -34,7 +34,7 @@ final class ForecastLink: ObservableObject {
 
     /// 每天在逐小时表中的起始小时下标（由逐小时表注册，如 [0, 3, 27]）
     private var dayStartHours: [Int] = [0]
-    private var hourCount = 48
+    private var hourCount = 168
     var hourViewportW: CGFloat = 320
     var dayViewportW: CGFloat = 320
 
@@ -81,7 +81,7 @@ final class ForecastLink: ObservableObject {
 
     // MARK: 映射
 
-    /// 补齐到 7 天的起始小时：48 小时之外的天都落在表尾（真实对应，不假装有数据）。
+    /// 补齐到 7 天的起始小时：逐小时已加长到 168 小时（7 天），7 天卡每一天在表里都有真实对应小时。
     private var extendedStarts: [Double] {
         var starts = dayStartHours.map(Double.init)
         while starts.count < Self.dayCount { starts.append(Double(hourCount)) }
@@ -222,7 +222,7 @@ struct HourlyTableData {
     let tempHi: Double
 
     init(response: WeatherResponse) {
-        let hours = Array((response.hourly ?? []).prefix(48))
+        let hours = Array((response.hourly ?? []).prefix(168))
         let days = Array((response.daily ?? []).prefix(7))
         self.hours = hours
         self.days = days
@@ -230,17 +230,15 @@ struct HourlyTableData {
 
         let offset = Int64(response.utcOffsetSeconds ?? TimeZone.current.secondsFromGMT())
         let dayStartsUnix: [Int64] = days.map { Self.dayStartUnix($0.date, offset: offset) ?? 0 }
+        // 168 小时从现在起算会跨到第 8 个日历日凌晨，那几小时归属记为 7
+        // （逐日只有 7 天卡，联动高亮时钳到最后一天，日期 pill 按真实日期显示）。
+        let firstDayNumber = dayStartsUnix.first.map { ($0 + offset) / 86400 }
         var hourDay: [Int] = []
         hourDay.reserveCapacity(hours.count)
         for hour in hours {
-            let dayStart = (hour.time + offset) / 86400
-            var found = 0
-            for (i, start) in dayStartsUnix.enumerated()
-            where (start + offset) / 86400 == dayStart {
-                found = i
-                break
-            }
-            hourDay.append(found)
+            let dayNumber = (hour.time + offset) / 86400
+            let diff = firstDayNumber.map { Int(dayNumber - $0) } ?? 0
+            hourDay.append(min(max(diff, 0), 7))
         }
         self.hourDay = hourDay
 
@@ -262,10 +260,15 @@ struct HourlyTableData {
             let night = WeatherStyle.isNight(unixTime: hour.time, response: response)
             let isNewDay = i == 0 || hourDay[i] != hourDay[i - 1]
             var pill: String?
-            if isNewDay, days.indices.contains(hourDay[i]) {
-                let day = days[hourDay[i]]
-                pill = "\(Self.shortDate(day.date)) "
-                    + WeatherFormat.weekdayLabel(dateString: day.date, isToday: hourDay[i] == 0)
+            if isNewDay {
+                if days.indices.contains(hourDay[i]) {
+                    let day = days[hourDay[i]]
+                    pill = "\(Self.shortDate(day.date)) "
+                        + WeatherFormat.weekdayLabel(dateString: day.date, isToday: hourDay[i] == 0)
+                } else {
+                    // 第 8 个日历日（168 小时尾巴）：按真实日期显示，不冒充第 7 天
+                    pill = Self.datePill(unixTime: hour.time, offset: offset)
+                }
             }
             headers.append(Header(
                 symbol: WeatherStyle.symbolName(condition: hour.condition, isNight: night),
@@ -322,11 +325,11 @@ struct HourlyTableData {
     }
 
     /// 最近一份预计算缓存：LazyVStack 滑走再滑回来会重建卡片，
-    /// 没有缓存每次都要重算 48 小时表头/色块/置信度，滚动必卡一下。
+    /// 没有缓存每次都要重算 168 小时表头/色块/置信度，滚动必卡一下。
     private static var cached: HourlyTableData?
 
     static func make(response: WeatherResponse) -> HourlyTableData {
-        let hours = Array((response.hourly ?? []).prefix(48))
+        let hours = Array((response.hourly ?? []).prefix(168))
         let key = versionKey(response: response, hours: hours)
         if let cached, cached.version == key { return cached }
         let data = HourlyTableData(response: response)
@@ -348,6 +351,23 @@ struct HourlyTableData {
         let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
         let daysSinceEpoch = era * 146097 + doe - 719468
         return daysSinceEpoch * 86400 - offset
+    }
+
+    /// "12/28 周日"：由时间戳+时区偏移算（民用历算法逆运算），不新建 DateFormatter。
+    private static func datePill(unixTime: Int64, offset: Int64) -> String {
+        let dayNumber = (unixTime + offset) / 86400
+        // 1970-01-01 是周四
+        let weekday = Int(((dayNumber % 7) + 7 + 4) % 7) // 0=周日
+        let names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        let z = dayNumber + 719468
+        let era = (z >= 0 ? z : z - 146096) / 146097
+        let doe = z - era * 146097
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        let mp = (5 * doy + 2) / 153
+        let d = doy - (153 * mp + 2) / 5 + 1
+        let m = mp < 10 ? mp + 3 : mp - 9
+        return "\(m)/\(d) \(names[weekday])"
     }
 
     private static func shortDate(_ dateString: String) -> String {
@@ -529,7 +549,7 @@ struct HourlyTableCard: View {
                 return WeatherFormat.weekdayLabel(dateString: data.days[day].date,
                                                   isToday: false) + " "
             }
-            return ""
+            return "第 8 天 "
         }
     }
 
@@ -654,7 +674,7 @@ enum HourlyTableLayout {
     }
 }
 
-/// 表格内容：列头是 48 个小按钮，下面折线+色块+时间轴用一个 Canvas 画完。
+/// 表格内容：列头是 168 个小按钮，下面折线+色块+时间轴用一个 Canvas 画完。
 /// Equatable：滚动时 wrapper 每帧重算 body，这里输入没变就整块跳过。
 struct HourlyTableContent: View, Equatable {
     let data: HourlyTableData

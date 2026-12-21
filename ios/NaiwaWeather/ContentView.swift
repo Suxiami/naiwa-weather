@@ -11,6 +11,19 @@ struct ContentView: View {
     @State private var showCities = false
     @State private var selectedMetric: MetricKind?
     @State private var showCurrentDetail = false
+    /// 四宫格四格指标（可编辑，持久化在 SharedStore）。
+    @State private var metricKinds: [MetricKind] = Self.loadMetricKinds()
+    @State private var showMetricEditor = false
+
+    private static func loadMetricKinds() -> [MetricKind] {
+        let raws = SharedStore.metricGridKindRaws ?? []
+        let kinds = raws.compactMap { MetricKind(rawValue: $0) }
+        // 存量数据损坏/版本变化时回退默认，保证永远是 4 格不重复
+        guard kinds.count == 4, Set(kinds).count == 4 else {
+            return MetricKind.defaultGrid
+        }
+        return kinds
+    }
     /// 逐小时表与 7 天卡共享滚动进度联动。
     /// 用 @State 存引用不订阅：dayIndex 变化只重绘观察它的天卡/天列表，
     /// 不拖累整屏 body 重算（@StateObject 会订阅，每跨一天整屏陪跑）。
@@ -55,6 +68,12 @@ struct ContentView: View {
             if let response = viewModel.response {
                 MetricDetailView(kind: kind, response: response)
             }
+        }
+        .sheet(isPresented: $showMetricEditor) {
+            MetricGridEditorView(kinds: $metricKinds)
+        }
+        .onChange(of: metricKinds) { _, newKinds in
+            SharedStore.metricGridKindRaws = newKinds.map(\.rawValue)
         }
         .sheet(item: $selectedDay) { day in
             DailyDetailView(
@@ -320,12 +339,12 @@ struct ContentView: View {
     private func header(response: WeatherResponse) -> some View {
         let current = response.current
         let today = response.daily?.first
-        return VStack(spacing: 4) {
+        return VStack(spacing: 2) {
             HStack(spacing: 4) {
                 Image(systemName: "location.fill")
                     .font(.footnote)
                 Text(viewModel.placeName)
-                    .font(.title3.weight(.medium))
+                    .font(.title2.weight(.medium))
             }
             .foregroundStyle(.white)
 
@@ -341,20 +360,16 @@ struct ContentView: View {
                     .foregroundStyle(.white.opacity(0.8))
             }
 
-            Text(WeatherFormat.temp(current?.temp))
-                .font(.system(size: 104, weight: .thin, design: .rounded))
-                .contentTransition(.numericText())
-                .animation(.spring(response: 0.6, dampingFraction: 0.85), value: current?.temp)
-                .foregroundStyle(.white)
-                .padding(.leading, 18) // 抵消度号占宽，让数字视觉居中
+            bigTemperature(current?.temp)
 
             if let feels = current?.feelsLike {
                 Text("体感 \(WeatherFormat.temp(feels))")
-                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .font(.headline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 5)
                     .background(Color.white.opacity(0.22), in: Capsule())
+                    .padding(.top, 2)
             }
 
             Button {
@@ -393,6 +408,27 @@ struct ContentView: View {
         }
         .padding(.top, 12)
         .padding(.bottom, 4)
+    }
+
+    /// 大温度排版（学苹果天气）：SF 默认设计细字重（rounded 显幼态，已弃用），
+    /// 数字大、度号小一号上标靠右上，字距收紧；左侧留白抵消度号占宽，
+    /// 让数字本身视觉居中。负数/华氏三位数自动缩字号不溢出。
+    private func bigTemperature(_ temp: Double?) -> some View {
+        HStack(alignment: .top, spacing: 1) {
+            Text(WeatherFormat.tempValue(temp))
+                .font(.system(size: 112, weight: .thin))
+                .tracking(-3)
+                .contentTransition(.numericText())
+                .animation(.spring(response: 0.6, dampingFraction: 0.85), value: temp)
+            Text("°")
+                .font(.system(size: 56, weight: .thin))
+                .padding(.top, 14)
+        }
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+        .padding(.leading, 30)
+        .accessibilityLabel("当前温度 \(WeatherFormat.temp(temp))")
     }
 
     // MARK: - 预警 / 分钟降水
@@ -488,31 +524,22 @@ struct ContentView: View {
     private func fourGrid(response: WeatherResponse) -> some View {
         let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
         return LazyVGrid(columns: columns, spacing: 12) {
-            metricButton(kind: .feels, title: "体感温度", systemImage: "thermometer.medium",
-                         value: WeatherFormat.temp(response.current?.feelsLike),
-                         sub: "实际 \(WeatherFormat.temp(response.current?.temp))")
-            metricButton(kind: .wind, title: "风力阵风", systemImage: "wind",
-                         value: WeatherFormat.wind(response.current?.windKmh),
-                         sub: "阵风 \(WeatherFormat.wind(response.extras?.windGustKmh))")
-            metricButton(kind: .humidity, title: "湿度", systemImage: "humidity.fill",
-                         value: WeatherFormat.percent(response.current?.humidity),
-                         sub: "露点 \(WeatherFormat.temp(response.extras?.dewPoint))")
-            metricButton(kind: .air, title: "空气质量", systemImage: "aqi.medium",
-                         value: response.airQuality?.aqi.map { "AQI \(Int($0.rounded()))" } ?? "--",
-                         sub: response.airQuality?.category ?? "")
+            ForEach(metricKinds.indices, id: \.self) { slot in
+                metricButton(kind: metricKinds[slot], slot: slot, response: response)
+            }
         }
     }
 
-    private func metricButton(kind: MetricKind, title: String, systemImage: String,
-                              value: String, sub: String) -> some View {
-        Button {
+    private func metricButton(kind: MetricKind, slot: Int, response: WeatherResponse) -> some View {
+        let card = kind.cardValue(response: response)
+        return Button {
             Haptics.tap()
             selectedMetric = kind
         } label: {
             GlassCard(cornerRadius: 18) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Label(title, systemImage: systemImage)
+                        Label(kind.title, systemImage: kind.systemImage)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.75))
                         Spacer()
@@ -520,18 +547,53 @@ struct ContentView: View {
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.white.opacity(0.5))
                     }
-                    Text(value)
+                    Text(card.value)
                         .font(.title2.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.white)
-                    Text(sub.isEmpty ? " " : sub)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(card.sub.isEmpty ? " " : card.sub)
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(1)
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                showMetricEditor = true
+            } label: {
+                Label("编辑四宫格", systemImage: "square.grid.2x2")
+            }
+            Menu {
+                ForEach(MetricKind.allCases) { candidate in
+                    Button {
+                        replaceMetric(slot: slot, with: candidate)
+                    } label: {
+                        if candidate == kind {
+                            Label(candidate.title, systemImage: "checkmark")
+                        } else {
+                            Label(candidate.title, systemImage: candidate.systemImage)
+                        }
+                    }
+                }
+            } label: {
+                Label("换成其他指标", systemImage: "arrow.left.arrow.right")
+            }
+        }
+    }
+
+    /// 长按直接换一格：选了别格已有的就交换，不出现重复。
+    private func replaceMetric(slot: Int, with kind: MetricKind) {
+        Haptics.tap()
+        if let other = metricKinds.firstIndex(of: kind), other != slot {
+            metricKinds.swapAt(slot, other)
+        } else {
+            metricKinds[slot] = kind
+        }
     }
 
     // MARK: - 专业数据

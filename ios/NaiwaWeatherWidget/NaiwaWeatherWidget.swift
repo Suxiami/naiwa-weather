@@ -348,7 +348,7 @@ struct WeatherWidgetView: View {
             }
             Spacer(minLength: 0)
             Text(WeatherFormat.temp(response.current?.temp))
-                .font(.system(size: 52, weight: .thin, design: .rounded))
+                .font(.system(size: 52, weight: .thin))
                 .foregroundStyle(.white)
             conditionLine(response: response)
             highLowLine(response: response)
@@ -363,7 +363,7 @@ struct WeatherWidgetView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     placeLabel
                     Text(WeatherFormat.temp(response.current?.temp))
-                        .font(.system(size: 44, weight: .thin, design: .rounded))
+                        .font(.system(size: 44, weight: .thin))
                         .foregroundStyle(.white)
                     conditionLine(response: response)
                 }
@@ -397,7 +397,7 @@ struct WeatherWidgetView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     placeLabel
                     Text(WeatherFormat.temp(response.current?.temp))
-                        .font(.system(size: 48, weight: .thin, design: .rounded))
+                        .font(.system(size: 48, weight: .thin))
                         .foregroundStyle(.white)
                     conditionLine(response: response)
                     highLowLine(response: response)

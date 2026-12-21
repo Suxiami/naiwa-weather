@@ -129,7 +129,7 @@ const hourEpoch = (ms) => Math.floor(ms / 3600000) * 3600;
 async function srcQweather(env, lat, lon, locKey) {
   const [cur, hourly, daily, warning, minutely, air, indices] = await Promise.all([
     cachedJSON("qweather", `current:${locKey}`, () => qweather(env, `/weather/v1/current/${lat}/${lon}?lang=zh`)),
-    cachedJSON("qweather", `hourly:${locKey}`, () => qweather(env, `/weather/v1/hourly/${lat}/${lon}?hours=48&lang=zh&localTime=true`)),
+    cachedJSON("qweather", `hourly168:${locKey}`, () => qweather(env, `/weather/v1/hourly/${lat}/${lon}?hours=168&lang=zh&localTime=true`)),
     cachedJSON("qweather", `daily:${locKey}`, () => qweather(env, `/weather/v1/daily/${lat}/${lon}?days=7&lang=zh&localTime=true`)),
     cachedJSON("qweather", `warning:${locKey}`, () => qweather(env, `/weatheralert/v1/current/${lat}/${lon}?lang=zh&localTime=true`)).catch(() => null),
     cachedJSON("qweather", `minutely:${locKey}`, () => qweather(env, `/v7/minutely/5m?location=${lon},${lat}&lang=zh`)).catch(() => null),
@@ -207,8 +207,8 @@ async function srcQweather(env, lat, lon, locKey) {
 }
 
 async function srcCaiyun(env, lat, lon, locKey) {
-  const d = await cachedJSON("caiyun", `weather:${locKey}`, () =>
-    fetchJSON(`https://api.caiyunapp.com/v2.6/${env.CAIYUN_TOKEN}/${lon},${lat}/weather.json?hourlysteps=72&dailysteps=7`));
+  const d = await cachedJSON("caiyun", `weather168:${locKey}`, () =>
+    fetchJSON(`https://api.caiyunapp.com/v2.6/${env.CAIYUN_TOKEN}/${lon},${lat}/weather.json?hourlysteps=168&dailysteps=7`));
   const r = d.result;
   const out = { hourly: new Map(), daily: new Map() };
   out.current = {
@@ -279,8 +279,8 @@ async function srcOpenMeteo(lat, lon, locKey) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     `&hourly=weather_code,temperature_2m,precipitation_probability,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,pressure_msl,cloud_cover` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max` +
-    `&timezone=auto&forecast_days=7&past_days=1&timeformat=unixtime&models=${models}`;
-  const d = await cachedJSON("openmeteo", `forecast:${locKey}`, () => fetchJSON(url));
+    `&timezone=auto&forecast_days=8&past_days=1&timeformat=unixtime&models=${models}`;
+  const d = await cachedJSON("openmeteo", `forecast8:${locKey}`, () => fetchJSON(url));
   const outs = {};
   for (const [m, name] of MODELS) {
     const out = { hourly: new Map(), daily: new Map() };
@@ -410,10 +410,13 @@ async function buildWeather(env, lat, lon) {
       ? Math.round(median(curRows.map((r) => r.windKmh))) : null,
     sources: curRows.map(({ source, condition, temp, rainProb }) => ({ source, condition, temp, rainProb })),
   };
-  // 逐小时: 当前整点起 48 小时
+  // 逐小时: 当前整点起 168 小时 (7 天)。各源同一次请求改参数, 调用次数不变:
+  // 和风 hours=168 (官方上限 240), 彩云 hourlysteps=168 (上限 360, 超套餐自动截断),
+  // Open-Meteo forecast_days=8 (五模型预报时长都 ≥7.5 天), MET 约 60 小时后 6 小时步长自然稀疏,
+  // 心知免费版无逐小时不参与。越往后参与投票的源越少, 置信度时效衰减如实反映。
   const startHour = Math.floor(Date.now() / 3600000) * 3600;
   const hourly = [];
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 168; i++) {
     const t = startHour + i * 3600;
     const rows = sortSources(sources.map((s) => s.hourly.get(t)).filter(Boolean));
     if (!rows.length) continue;
