@@ -158,15 +158,6 @@ struct DailyScrollCard: View {
         return cards + gaps
     }
 
-    /// 尾部留白：按天对齐要求最后一天也能顶到左缘，
-    /// 可滚动距离须正好是 (天数-1) × 卡距。
-    /// 内容宽 = 视口宽 + 可滚动距离，差多少补多少留白
-    ///（7 天时约一个视口减一张卡宽，只在滚到最后两天时露出来）。
-    private func trailingPad(viewportW: CGFloat) -> CGFloat {
-        let scrollable = CGFloat(ForecastLink.dayCount - 1) * ForecastLink.dayPitch
-        return max(viewportW + scrollable - cardsWidth, 0)
-    }
-
     private func contentVersion(viewportW: CGFloat) -> String {
         let dates = days.map(\.date).joined(separator: ",")
         return "\(response.updatedAt ?? "")|\(dates)|\(link.dayIndex)|\(Int(viewportW))"
@@ -178,11 +169,13 @@ struct DailyScrollCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     CardTitle(text: "未来 7 天", systemImage: "calendar")
                     // UIKit 桥：联动每帧直接改 contentOffset，不走 SwiftUI 状态。
-                    // GeometryReader 只为拿到视口宽算尾部留白，滚动中不变。
+                    // 内容宽就是卡片总宽、不补尾部留白：联动映射做尾部钳制
+                    // （见 ForecastLink.dayOffset），滚到尾最后几张排满视口。
+                    // GeometryReader 只为拿到视口宽注册给联动算钳制上限。
                     GeometryReader { proxy in
                     LinkedScrollView(
                         contentSize: CGSize(
-                            width: cardsWidth + trailingPad(viewportW: proxy.size.width),
+                            width: cardsWidth,
                             height: Self.cardHeight),
                         contentVersion: contentVersion(viewportW: proxy.size.width),
                         requests: link.dayRequests,
@@ -207,9 +200,16 @@ struct DailyScrollCard: View {
                                 .equatable()
                             }
                         }
-                        .padding(.trailing, trailingPad(viewportW: proxy.size.width))
                     }
                     .frame(width: proxy.size.width, height: Self.cardHeight)
+                    .onAppear {
+                        link.registerDayViewport(width: proxy.size.width,
+                                                 cardsWidth: cardsWidth)
+                    }
+                    .onChange(of: proxy.size.width) { _, width in
+                        link.registerDayViewport(width: width,
+                                                 cardsWidth: cardsWidth)
+                    }
                     }
                     .frame(height: Self.cardHeight)
                 }

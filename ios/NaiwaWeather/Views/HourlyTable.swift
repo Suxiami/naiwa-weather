@@ -37,6 +37,10 @@ final class ForecastLink: ObservableObject {
     private var hourCount = 168
     var hourViewportW: CGFloat = 320
     var dayViewportW: CGFloat = 320
+    /// 天卡条内容总宽（7 张卡 + 间距），由 DailyScrollCard 注册。
+    /// 尾部钳制要用它算最大 offset，默认按 7 天算。
+    var dayCardsWidth: CGFloat = CGFloat(ForecastLink.dayCount) * ForecastLink.dayCardW
+        + CGFloat(ForecastLink.dayCount - 1) * (ForecastLink.dayPitch - ForecastLink.dayCardW)
 
     static let colW: CGFloat = 56
     static let dayPitch: CGFloat = 106   // 天卡 96 + 间距 10
@@ -46,6 +50,13 @@ final class ForecastLink: ObservableObject {
     func register(dayStartHours: [Int], hourCount: Int) {
         self.dayStartHours = dayStartHours
         self.hourCount = max(hourCount, 1)
+    }
+
+    /// 天卡条视口宽 + 内容总宽（DailyScrollCard 出现/尺寸变化时注册，
+    /// 尾部钳制的上限靠这两个数；滚动中不变，不进热路径）。
+    func registerDayViewport(width: CGFloat, cardsWidth: CGFloat) {
+        if width > 0 { dayViewportW = width }
+        if cardsWidth > 0 { dayCardsWidth = cardsWidth }
     }
 
     func setDay(_ index: Int) {
@@ -128,25 +139,53 @@ final class ForecastLink: ObservableObject {
         return result
     }
 
-    /// 天进度 → 天卡条 offset：按天对齐，一天 = 一张卡距。
-    ///
-    /// 旧版按整条可滚动距离做比例映射：逐小时滚一整天（1344pt），
-    /// 天卡条只挪约 62pt、不到一张卡，看着两边不对齐。
-    /// 现在进度 i 时第 i 张卡正好顶到左缘（offset = i × 卡距），
-    /// 逐小时划到哪天，哪天的卡就定位到最左并高亮；
-    /// 反过来划天卡一张卡距，逐小时正好走一整天。
-    /// 天卡条尾部补了留白（见 DailyScrollCard），可滚动距离正好
-    /// 是 6 × 卡距，所以两端严格对应、全程可逆：
-    /// 进度 0 ↔ offset 0（今天、现在），进度 6 ↔ 最后一天顶到左缘，
-    /// 中间逐帧跟手不跳变，划回最左逐小时也回得来。
-    func dayOffset(forDayFraction fraction: Double) -> CGFloat {
-        let f = min(max(fraction, 0), Double(Self.dayCount - 1))
-        return CGFloat(f) * Self.dayPitch
+    /// 天卡条最大 offset：卡片总宽 − 视口宽（尾部钳制）。
+    /// 滚到这里最后一天右缘正好贴视口右缘、最后几张卡排满，
+    /// 不再靠尾部留白把最后一天顶到左缘（2.0 那样右边露大片空白，
+    /// 看着像数据丢了）。
+    private var dayMaxOffset: CGFloat {
+        max(dayCardsWidth - dayViewportW, 0)
     }
 
-    /// 天卡条 offset → 天进度（上式的逆映射，边界严格对应）
+    /// 天进度 → 天卡条 offset：按天对齐 + 尾部钳制。
+    ///
+    /// 7 张卡总宽 732pt、视口约 361pt，最大 offset 只有约 371pt，
+    /// 不够 6 × 卡距（636pt）让每一天都顶到左缘。所以用平滑曲线
+    /// offset = maxOffset × (1 − (1 − t)^k)，t = 进度 / 6：
+    /// k 取 (6 × 卡距) / maxOffset，起点斜率正好是一天一张卡距，
+    /// 前几天接近顶左缘对齐；越靠尾部斜率越小、自然减速，
+    /// 进度 6 时 offset = maxOffset，最后一天高亮但不顶左缘，
+    /// 最后几张卡正常排满视口、右边不露空白。
+    /// 曲线严格单调，有解析逆映射（见下），两端严格对应、全程可逆：
+    /// 进度 0 ↔ offset 0（今天、现在），进度 6 ↔ 尾部钳制处，
+    /// 中间逐帧跟手无折点，划回最左逐小时也回得来。
+    func dayOffset(forDayFraction fraction: Double) -> CGFloat {
+        let span = Double(Self.dayCount - 1)
+        let f = min(max(fraction, 0), span)
+        let maxOffset = dayMaxOffset
+        // 卡片全装得下不用滚；视口极窄、maxOffset 够 6 × 卡距时
+        // 退化为纯左缘对齐
+        guard maxOffset > 0 else { return 0 }
+        guard maxOffset < CGFloat(span) * Self.dayPitch else {
+            return CGFloat(f) * Self.dayPitch
+        }
+        let k = Double(CGFloat(span) * Self.dayPitch / maxOffset)
+        let t = f / span
+        return maxOffset * CGFloat(1 - pow(1 - t, k))
+    }
+
+    /// 天卡条 offset → 天进度（上式的逆映射，边界严格对应；
+    /// 橡皮筋越界 offset 先钳到 0…maxOffset 再反算）
     func dayFraction(forDayOffset x: CGFloat) -> Double {
-        min(max(Double(x / Self.dayPitch), 0), Double(Self.dayCount - 1))
+        let span = Double(Self.dayCount - 1)
+        let maxOffset = dayMaxOffset
+        guard maxOffset > 0, maxOffset < CGFloat(span) * Self.dayPitch else {
+            return min(max(Double(x / Self.dayPitch), 0), span)
+        }
+        let k = Double(CGFloat(span) * Self.dayPitch / maxOffset)
+        let ratio = min(max(Double(x / maxOffset), 0), 1)
+        let t = 1 - pow(1 - ratio, 1 / k)
+        return min(max(t * span, 0), span)
     }
 
     // MARK: 两边滚动回调（只在 driver 是自己时回传对面）
