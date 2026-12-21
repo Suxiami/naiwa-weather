@@ -65,6 +65,82 @@ struct AIConfig: Equatable {
     }
 }
 
+// MARK: - 服务商预设（选了不用填地址，只填令牌选模型）
+//
+// 地址按各家官方文档（2026-12 核实），存完整聊天端点，
+// 避免各家路径差异（DeepSeek 无 /v1、智谱 /api/paas/v4、
+// 通义 /compatible-mode/v1、方舟 /api/v3）拼错。
+// 预设模型只是常用兜底，优先用「拉取模型列表」的实时结果。
+
+struct AIProviderPreset: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var baseURL: String // 完整聊天端点；自定义为空
+    var format: AIFormat
+    var models: [String]
+    var note: String
+}
+
+enum AIProviders {
+    static let all: [AIProviderPreset] = [
+        AIProviderPreset(id: "deepseek", name: "DeepSeek 官方",
+                         baseURL: "https://api.deepseek.com/chat/completions",
+                         format: .openAI,
+                         models: ["deepseek-flash", "deepseek-v4-pro", "deepseek-chat"],
+                         note: "platform.deepseek.com 创建 Key"),
+        AIProviderPreset(id: "openai", name: "GPT（OpenAI）",
+                         baseURL: "https://api.openai.com/v1/chat/completions",
+                         format: .openAI,
+                         models: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"],
+                         note: "platform.openai.com 创建 Key"),
+        AIProviderPreset(id: "claude", name: "Claude（Anthropic）",
+                         baseURL: "https://api.anthropic.com/v1/messages",
+                         format: .anthropic,
+                         models: ["claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-5"],
+                         note: "console.anthropic.com 创建 Key，Messages 格式"),
+        AIProviderPreset(id: "qwen", name: "通义千问（百炼）",
+                         baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+                         format: .openAI,
+                         models: ["qwen-plus", "qwen-turbo", "qwen-max"],
+                         note: "阿里云百炼控制台创建 Key（北京区）"),
+        AIProviderPreset(id: "zhipu", name: "智谱 GLM",
+                         baseURL: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+                         format: .openAI,
+                         models: ["glm-4-flash", "glm-4-air", "glm-4-plus"],
+                         note: "open.bigmodel.cn 创建 Key"),
+        AIProviderPreset(id: "kimi", name: "Kimi（Moonshot）",
+                         baseURL: "https://api.moonshot.cn/v1/chat/completions",
+                         format: .openAI,
+                         models: ["kimi-k3.1-pro"],
+                         note: "platform.kimi.com 创建 Key"),
+        AIProviderPreset(id: "doubao", name: "豆包（火山方舟）",
+                         baseURL: "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+                         format: .openAI,
+                         models: ["doubao-1-5-pro-32k-250115", "doubao-1-5-lite-32k-250115"],
+                         note: "火山方舟控制台创建 Key 并开通模型"),
+        AIProviderPreset(id: "siliconflow", name: "硅基流动",
+                         baseURL: "https://api.siliconflow.cn/v1/chat/completions",
+                         format: .openAI,
+                         models: ["deepseek-ai/DeepSeek-V3", "Qwen/Qwen2.5-7B-Instruct"],
+                         note: "cloud.siliconflow.cn 创建 Key"),
+        AIProviderPreset(id: "openrouter", name: "OpenRouter",
+                         baseURL: "https://openrouter.ai/api/v1/chat/completions",
+                         format: .openAI,
+                         models: ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4",
+                                  "deepseek/deepseek-chat"],
+                         note: "openrouter.ai 创建 Key"),
+        AIProviderPreset(id: "custom", name: "自定义",
+                         baseURL: "", format: .openAI, models: [],
+                         note: "自己填地址和格式，中转站/本地 Ollama 等"),
+    ]
+
+    static func preset(forBaseURL baseURL: String) -> AIProviderPreset {
+        let normalized = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return all.first { $0.baseURL == normalized }
+            ?? all.first { $0.id == "custom" }!
+    }
+}
+
 // MARK: - Keychain（只存 AI API Key）
 
 enum AIKeychain {

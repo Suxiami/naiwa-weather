@@ -26,6 +26,8 @@ struct SettingsView: View {
     @State private var isTestingAI = false
     @State private var aiTestResult: String?
     @State private var aiTestSucceeded: Bool?
+    @State private var aiProviderID: String =
+        AIProviders.preset(forBaseURL: SharedStore.aiBaseURL).id
 
     var body: some View {
         NavigationStack {
@@ -137,6 +139,18 @@ struct SettingsView: View {
     @ViewBuilder
     private var aiSection: some View {
         Section {
+            Picker("服务商", selection: $aiProviderID) {
+                ForEach(AIProviders.all) { preset in
+                    Text(preset.name).tag(preset.id)
+                }
+            }
+            .onChange(of: aiProviderID) { _, id in applyProvider(id) }
+            if let preset = AIProviders.all.first(where: { $0.id == aiProviderID }),
+               !preset.note.isEmpty {
+                Text(preset.note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Picker("接口格式", selection: $aiFormat) {
                 ForEach(AIFormat.allCases) { format in
                     Text(format.label).tag(format)
@@ -161,6 +175,16 @@ struct SettingsView: View {
                         Text(aiModel.isEmpty ? "未选择" : aiModel).tag(aiModel)
                     }
                     ForEach(aiModels, id: \.self) { model in
+                        Text(model).tag(model)
+                    }
+                }
+            } else if let preset = AIProviders.all.first(where: { $0.id == aiProviderID }),
+                      !preset.models.isEmpty {
+                Picker("常用模型", selection: $aiModel) {
+                    if !preset.models.contains(aiModel) {
+                        Text(aiModel.isEmpty ? "未选择" : aiModel).tag(aiModel)
+                    }
+                    ForEach(preset.models, id: \.self) { model in
                         Text(model).tag(model)
                     }
                 }
@@ -197,6 +221,18 @@ struct SettingsView: View {
             Text("AI（可选）")
         } footer: {
             Text("兼容 OpenAI 格式的服务都能接（OpenAI、DeepSeek、通义、Kimi、智谱、硅基流动、OpenRouter、Ollama 等），Anthropic 选对应格式。地址可填根地址或带 /v1。Key 只存本机 Keychain。AI 功能只发送城市名和天气数据，不发精确坐标。不填不影响天气功能。")
+        }
+    }
+
+    private func applyProvider(_ id: String) {
+        guard let preset = AIProviders.all.first(where: { $0.id == id }),
+              preset.id != "custom" else { return }
+        aiBaseURL = preset.baseURL
+        aiFormat = preset.format
+        aiModels = []
+        aiTestResult = nil
+        if !preset.models.contains(aiModel), let first = preset.models.first {
+            aiModel = first
         }
     }
 
