@@ -255,7 +255,8 @@ struct SettingsView: View {
 
     private func providerIcon(_ id: String) -> String {
         switch id {
-        case "deepseek": return "whale.fill"
+        // SF Symbols 没有 whale（写了会渲染空白），用鱼形近似 DeepSeek 鲸鱼标。
+        case "deepseek": return "fish.fill"
         case "openai": return "circle.hexagongrid.fill"
         case "claude": return "sparkle"
         case "qwen": return "cloud.fill"

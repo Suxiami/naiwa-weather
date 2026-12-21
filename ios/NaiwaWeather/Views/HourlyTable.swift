@@ -674,7 +674,8 @@ enum HourlyTableLayout {
     }
 }
 
-/// 表格内容：列头是 168 个小按钮，下面折线+色块+时间轴用一个 Canvas 画完。
+/// 表格内容：列头是 168 个小按钮，下面折线+色块+时间轴分段 Canvas 画完
+///（整块宽 9408pt 超纹理上限会整块不绘制，见 segmentColumns）。
 /// Equatable：滚动时 wrapper 每帧重算 body，这里输入没变就整块跳过。
 struct HourlyTableContent: View, Equatable {
     let data: HourlyTableData
@@ -698,13 +699,37 @@ struct HourlyTableContent: View, Equatable {
         HourlyTableLayout.canvasHeight(rowCount: visibleRows.count)
     }
 
+    /// 每段 24 列（1344pt）。168 列整块 Canvas 宽 9408pt，@3x 是
+    /// 28224px，超出 GPU 纹理上限（16384px），整块不绘制——1.7 加长
+    /// 到 168 小时后折线/色块全消失就是这个原因。分段后每段
+    /// 4032px，安全；段内平移坐标系复用同一套绘制，超出段界的
+    /// 部分被 Canvas 裁掉，折线在段界处自然衔接。
+    private static let segmentColumns = 24
+
+    private var segmentCount: Int {
+        max(1, (data.hours.count + Self.segmentColumns - 1) / Self.segmentColumns)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: HourlyTableLayout.spacing) {
             headerColumns
-            Canvas { context, size in
-                draw(context: &context, size: size)
+            HStack(spacing: 0) {
+                ForEach(0..<segmentCount, id: \.self) { segment in
+                    let startColumn = segment * Self.segmentColumns
+                    let columns = min(Self.segmentColumns,
+                                      data.hours.count - startColumn)
+                    Canvas { context, size in
+                        context.translateBy(
+                            x: -CGFloat(startColumn) * HourlyTableLayout.colW,
+                            y: 0)
+                        draw(context: &context,
+                             size: CGSize(width: contentWidth,
+                                          height: size.height))
+                    }
+                    .frame(width: CGFloat(max(columns, 1)) * HourlyTableLayout.colW,
+                           height: canvasHeight)
+                }
             }
-            .frame(width: contentWidth, height: canvasHeight)
         }
         .frame(width: contentWidth)
     }
