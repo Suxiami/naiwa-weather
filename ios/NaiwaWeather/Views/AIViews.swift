@@ -211,32 +211,66 @@ struct AIChatView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.10, green: 0.25, blue: 0.55),
+                                        Color(red: 0.20, green: 0.45, blue: 0.80),
+                                        Color(red: 0.45, green: 0.68, blue: 0.95)],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+                VStack(spacing: 0) {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 10) {
                             if messages.isEmpty {
-                                Text("基于\(placeName)的多源共识预报回答，只发天气数据和你的问题，不发精确坐标。")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.top, 8)
-                                ForEach(quickQuestions, id: \.self) { q in
-                                    Button(q) { send(q) }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Label("问天气", systemImage: "sparkles")
+                                        .font(.title3.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                    Text("基于\(placeName)的多源共识预报回答，只发天气数据和你的问题，不发精确坐标。")
+                                        .font(.footnote)
+                                        .foregroundStyle(.white.opacity(0.85))
+                                    ForEach(quickQuestions, id: \.self) { q in
+                                        Button {
+                                            Haptics.tap()
+                                            send(q)
+                                        } label: {
+                                            HStack {
+                                                Text(q).font(.subheadline)
+                                                Spacer()
+                                                Image(systemName: "arrow.up.right")
+                                                    .font(.caption)
+                                            }
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 11)
+                                            .background(Color.white.opacity(0.16),
+                                                        in: RoundedRectangle(cornerRadius: 14))
+                                            .overlay(RoundedRectangle(cornerRadius: 14)
+                                                .stroke(Color.white.opacity(0.25), lineWidth: 1))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
+                                .padding(.top, 8)
                             }
                             ForEach(messages) { bubble in
                                 HStack {
                                     if bubble.isUser { Spacer(minLength: 48) }
-                                    Text(bubble.text.isEmpty ? "…" : bubble.text)
+                                    Text(bubble.text.isEmpty ? "AI 正在想…" : bubble.text)
                                         .font(.subheadline)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 9)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 10)
                                         .background(
-                                            bubble.isUser ? Color.blue : Color.gray.opacity(0.18),
-                                            in: RoundedRectangle(cornerRadius: 16))
-                                        .foregroundStyle(bubble.isUser ? Color.white : Color.primary)
+                                            bubble.isUser
+                                                ? AnyShapeStyle(LinearGradient(
+                                                    colors: [Color.blue, Color.cyan.opacity(0.85)],
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing))
+                                                : AnyShapeStyle(Color.white.opacity(0.18)),
+                                            in: RoundedRectangle(cornerRadius: 18))
+                                        .overlay(RoundedRectangle(cornerRadius: 18)
+                                            .stroke(Color.white.opacity(0.25), lineWidth: 1))
+                                        .foregroundStyle(.white)
                                         .textSelection(.enabled)
                                     if !bubble.isUser { Spacer(minLength: 48) }
                                 }
@@ -251,21 +285,31 @@ struct AIChatView: View {
                         }
                     }
                 }
-                Divider()
                 HStack(spacing: 10) {
                     TextField("问问天气…", text: $input, axis: .vertical)
                         .lineLimit(1...4)
-                        .textFieldStyle(.roundedBorder)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.18), in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.3), lineWidth: 1))
                     Button {
                         send(input)
                     } label: {
                         Image(systemName: "arrow.up.circle.fill")
-                            .font(.title2)
+                            .font(.system(size: 32))
+                            .foregroundStyle(.white)
                     }
                     .disabled(isRunning || input.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .opacity(isRunning || input.trimmingCharacters(in: .whitespaces).isEmpty
+                             ? 0.4 : 1)
                 }
                 .padding(12)
+                }
             }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .tint(.white)
             .navigationTitle("问天气")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -139,15 +139,11 @@ struct SettingsView: View {
     @ViewBuilder
     private var aiSection: some View {
         Section {
-            Picker("服务商", selection: $aiProviderID) {
-                ForEach(AIProviders.all) { preset in
-                    Text(preset.name).tag(preset.id)
-                }
-            }
-            .onChange(of: aiProviderID) { _, id in applyProvider(id) }
+            providerGrid
+                .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
             if let preset = AIProviders.all.first(where: { $0.id == aiProviderID }),
                !preset.note.isEmpty {
-                Text(preset.note)
+                Label(preset.note, systemImage: "key.fill")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -156,6 +152,7 @@ struct SettingsView: View {
                     Text(format.label).tag(format)
                 }
             }
+            .pickerStyle(.segmented)
             TextField(aiFormat == .openAI
                       ? "https://api.openai.com" : "https://api.anthropic.com",
                       text: $aiBaseURL)
@@ -170,24 +167,10 @@ struct SettingsView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             if !aiModels.isEmpty {
-                Picker("选择模型", selection: $aiModel) {
-                    if !aiModels.contains(aiModel) {
-                        Text(aiModel.isEmpty ? "未选择" : aiModel).tag(aiModel)
-                    }
-                    ForEach(aiModels, id: \.self) { model in
-                        Text(model).tag(model)
-                    }
-                }
+                modelChips(title: "选择模型（共 \(aiModels.count) 个）", models: aiModels)
             } else if let preset = AIProviders.all.first(where: { $0.id == aiProviderID }),
                       !preset.models.isEmpty {
-                Picker("常用模型", selection: $aiModel) {
-                    if !preset.models.contains(aiModel) {
-                        Text(aiModel.isEmpty ? "未选择" : aiModel).tag(aiModel)
-                    }
-                    ForEach(preset.models, id: \.self) { model in
-                        Text(model).tag(model)
-                    }
-                }
+                modelChips(title: "常用模型", models: preset.models)
             }
             Button {
                 Task { await loadModels() }
@@ -222,6 +205,105 @@ struct SettingsView: View {
         } footer: {
             Text("兼容 OpenAI 格式的服务都能接（OpenAI、DeepSeek、通义、Kimi、智谱、硅基流动、OpenRouter、Ollama 等），Anthropic 选对应格式。地址可填根地址或带 /v1。Key 只存本机 Keychain。AI 功能只发送城市名和天气数据，不发精确坐标。不填不影响天气功能。")
         }
+    }
+
+    /// 服务商卡片网格：两列，选中高亮+对勾，配首页玻璃卡片风格。
+    private var providerGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
+                            GridItem(.flexible(), spacing: 10)],
+                  spacing: 10) {
+            ForEach(AIProviders.all) { preset in
+                let selected = preset.id == aiProviderID
+                Button {
+                    Haptics.tap()
+                    aiProviderID = preset.id
+                    applyProvider(preset.id)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: providerIcon(preset.id))
+                            .font(.subheadline)
+                            .frame(width: 22)
+                        Text(preset.name)
+                            .font(.subheadline.weight(selected ? .semibold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.subheadline)
+                        }
+                    }
+                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        selected
+                            ? AnyShapeStyle(LinearGradient(
+                                colors: [Color.blue.opacity(0.85), Color.cyan.opacity(0.7)],
+                                startPoint: .topLeading, endPoint: .bottomTrailing))
+                            : AnyShapeStyle(Color.gray.opacity(0.12)),
+                        in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color.white.opacity(selected ? 0.35 : 0.08), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func providerIcon(_ id: String) -> String {
+        switch id {
+        case "deepseek": return "whale.fill"
+        case "openai": return "circle.hexagongrid.fill"
+        case "claude": return "sparkle"
+        case "qwen": return "cloud.fill"
+        case "zhipu": return "brain.head.profile"
+        case "kimi": return "moon.fill"
+        case "doubao": return "bag.fill"
+        case "siliconflow": return "cpu.fill"
+        case "openrouter": return "arrow.triangle.branch"
+        default: return "slider.horizontal.3"
+        }
+    }
+
+    /// 模型胶囊选择：点选高亮，也可在上方手填。
+    private func modelChips(title: String, models: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)],
+                      alignment: .leading, spacing: 8) {
+                ForEach(models, id: \.self) { model in
+                    let selected = model == aiModel
+                    Button {
+                        Haptics.tap()
+                        aiModel = model
+                    } label: {
+                        HStack(spacing: 5) {
+                            if selected {
+                                Image(systemName: "checkmark").font(.caption2.weight(.bold))
+                            }
+                            Text(model)
+                                .font(.footnote.weight(selected ? .semibold : .regular))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 7)
+                        .frame(maxWidth: .infinity)
+                        .background(selected ? Color.blue.opacity(0.85)
+                                             : Color.gray.opacity(0.12),
+                                    in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private func applyProvider(_ id: String) {
