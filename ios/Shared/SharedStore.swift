@@ -24,6 +24,9 @@ enum SharedStore {
         static let effectsEnabled = "effectsEnabled"
         static let selectedCityID = "selectedCityID"
         static let metricGridKinds = "metricGridKinds"
+        static let aiBaseURL = "aiBaseURL"
+        static let aiModel = "aiModel"
+        static let aiFormat = "aiFormat"
     }
 
     /// 龙岩新罗兜底坐标（定位与上次坐标都不可用时使用）。
@@ -166,6 +169,21 @@ enum SharedStore {
     static var metricGridKindRaws: [String]? {
         get { defaults.stringArray(forKey: Key.metricGridKinds) }
         set { defaults.set(newValue, forKey: Key.metricGridKinds) }
+    }
+
+    // MARK: - AI 配置（API Key 不在这里，在 Keychain；这里只有地址/模型/格式）
+
+    static var aiBaseURL: String {
+        get { defaults.string(forKey: Key.aiBaseURL) ?? "" }
+        set { defaults.set(newValue, forKey: Key.aiBaseURL) }
+    }
+    static var aiModel: String {
+        get { defaults.string(forKey: Key.aiModel) ?? "" }
+        set { defaults.set(newValue, forKey: Key.aiModel) }
+    }
+    static var aiFormatRaw: String {
+        get { defaults.string(forKey: Key.aiFormat) ?? "openai" }
+        set { defaults.set(newValue, forKey: Key.aiFormat) }
     }
 
     static var cachedAt: Date? {

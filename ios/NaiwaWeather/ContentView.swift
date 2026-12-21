@@ -451,6 +451,7 @@ struct ContentView: View {
                         .foregroundStyle(Color.white.opacity(0.9))
                 }
                 warningFooter(warning: warning, response: response)
+                AIWarningExplainView(response: response, placeName: viewModel.placeName)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -847,6 +848,9 @@ struct ContentView: View {
                                 .font(.footnote).foregroundStyle(.white.opacity(0.85))
                         }
                     }
+                }
+                AISectionView(response: response, placeName: viewModel.placeName) {
+                    showSettings = true
                 }
             }
             .padding(14)

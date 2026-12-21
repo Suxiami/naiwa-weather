@@ -16,6 +16,16 @@ struct SettingsView: View {
     @State private var refreshMinutes = SharedStore.refreshMinutes
     @State private var hapticsEnabled = SharedStore.hapticsEnabled
     @State private var effectsEnabled = SharedStore.effectsEnabled
+    @State private var aiBaseURL: String = SharedStore.aiBaseURL
+    @State private var aiKey: String = AIKeychain.load()
+    @State private var aiModel: String = SharedStore.aiModel
+    @State private var aiFormat: AIFormat =
+        AIFormat(rawValue: SharedStore.aiFormatRaw) ?? .openAI
+    @State private var aiModels: [String] = []
+    @State private var isLoadingModels = false
+    @State private var isTestingAI = false
+    @State private var aiTestResult: String?
+    @State private var aiTestSucceeded: Bool?
 
     var body: some View {
         NavigationStack {
@@ -34,6 +44,8 @@ struct SettingsView: View {
                 } footer: {
                     Text("App 只调用你自己的 Cloudflare Worker 接口，不保存任何数据源密钥。地址和令牌保存在 App Group 共享存储里，小组件共用同一份。")
                 }
+
+                aiSection
 
                 Section("显示") {
                     Picker("温度单位", selection: $useFahrenheit) {
@@ -116,6 +128,109 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - AI 设置（自备接口，Key 只存 Keychain）
+
+    private var aiConfigDraft: AIConfig {
+        AIConfig(baseURL: aiBaseURL, apiKey: aiKey, model: aiModel, format: aiFormat)
+    }
+
+    @ViewBuilder
+    private var aiSection: some View {
+        Section {
+            Picker("接口格式", selection: $aiFormat) {
+                ForEach(AIFormat.allCases) { format in
+                    Text(format.label).tag(format)
+                }
+            }
+            TextField(aiFormat == .openAI
+                      ? "https://api.openai.com" : "https://api.anthropic.com",
+                      text: $aiBaseURL)
+                .keyboardType(.URL)
+                .textContentType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("API Key / 令牌（本地服务可留空）", text: $aiKey)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            TextField("模型名，如 gpt-4o-mini / deepseek-chat", text: $aiModel)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !aiModels.isEmpty {
+                Picker("选择模型", selection: $aiModel) {
+                    if !aiModels.contains(aiModel) {
+                        Text(aiModel.isEmpty ? "未选择" : aiModel).tag(aiModel)
+                    }
+                    ForEach(aiModels, id: \.self) { model in
+                        Text(model).tag(model)
+                    }
+                }
+            }
+            Button {
+                Task { await loadModels() }
+            } label: {
+                HStack {
+                    Text("拉取模型列表")
+                    Spacer()
+                    if isLoadingModels { ProgressView() }
+                }
+            }
+            .disabled(isLoadingModels
+                      || aiBaseURL.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button {
+                Task { await testAI() }
+            } label: {
+                HStack {
+                    Text("测试 AI 连接")
+                    Spacer()
+                    if isTestingAI { ProgressView() }
+                }
+            }
+            .disabled(isTestingAI || !aiConfigDraft.isUsable)
+            if let aiTestResult {
+                Label(aiTestResult,
+                      systemImage: aiTestSucceeded == true
+                        ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(aiTestSucceeded == true ? Color.green : Color.orange)
+            }
+        } header: {
+            Text("AI（可选）")
+        } footer: {
+            Text("兼容 OpenAI 格式的服务都能接（OpenAI、DeepSeek、通义、Kimi、智谱、硅基流动、OpenRouter、Ollama 等），Anthropic 选对应格式。地址可填根地址或带 /v1。Key 只存本机 Keychain。AI 功能只发送城市名和天气数据，不发精确坐标。不填不影响天气功能。")
+        }
+    }
+
+    private func loadModels() async {
+        isLoadingModels = true
+        aiTestResult = nil
+        defer { isLoadingModels = false }
+        do {
+            aiModels = try await AIService.fetchModels(config: aiConfigDraft)
+            if aiModel.isEmpty, let first = aiModels.first {
+                aiModel = first
+            }
+            aiTestSucceeded = true
+            aiTestResult = "拉到 \(aiModels.count) 个模型"
+        } catch {
+            aiTestSucceeded = false
+            aiTestResult = error.localizedDescription
+        }
+    }
+
+    private func testAI() async {
+        isTestingAI = true
+        aiTestResult = nil
+        defer { isTestingAI = false }
+        do {
+            let reply = try await AIService.testConnection(config: aiConfigDraft)
+            aiTestSucceeded = true
+            aiTestResult = "AI 连接成功，回复：\(reply)"
+        } catch {
+            aiTestSucceeded = false
+            aiTestResult = error.localizedDescription
+        }
+    }
+
     private var appVersion: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
@@ -134,6 +249,10 @@ struct SettingsView: View {
         SharedStore.refreshMinutes = refreshMinutes
         SharedStore.hapticsEnabled = hapticsEnabled
         SharedStore.effectsEnabled = effectsEnabled
+        SharedStore.aiBaseURL = SharedStore.normalizedBaseURL(aiBaseURL)
+        SharedStore.aiModel = aiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        SharedStore.aiFormatRaw = aiFormat.rawValue
+        AIKeychain.save(aiKey)
         onSaved()
         dismiss()
     }
