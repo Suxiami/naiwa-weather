@@ -3,7 +3,7 @@ import Combine
 
 // MARK: - 逐小时表 ↔ 7 天卡 联动协调器
 //
-// 共享滚动进度映射（学彩云的跟手联动），不是 scrollTo 跳转：
+// 按天对齐的共享进度映射（学彩云的跟手联动），不是 scrollTo 跳转：
 // - 划天卡：天卡 offset → 天进度（小数）→ 逐小时表 offset，逐帧跟随手指
 // - 划逐小时表：表 offset → 天进度 → 天卡 offset 逐帧跟随，高亮只在跨天时发布
 // - 谁在被用户划谁是 driver，另一边只接收不回传，避免两边打架/抖动
@@ -128,31 +128,25 @@ final class ForecastLink: ObservableObject {
         return result
     }
 
-    /// 天卡条可滚动距离。内容比视口窄时为 0。
-    private var dayMaxOffset: CGFloat {
-        let contentW = CGFloat(Self.dayCount) * Self.dayCardW
-            + CGFloat(Self.dayCount - 1) * (Self.dayPitch - Self.dayCardW)
-        return max(contentW - dayViewportW, 0)
-    }
-
-    /// 天进度 → 天卡条 offset。
+    /// 天进度 → 天卡条 offset：按天对齐，一天 = 一张卡距。
     ///
-    /// 用整条可滚动距离做线性共享进度，而不是“把某张卡居中”：
-    /// 居中公式在左右两端会被 clamp 截断（今天/周一都对应 offset 0，
-    /// 最后两天都对应 maxOffset），反算时 offset 0 会得到进度 >1，
-    /// 于是划回最左边时逐小时表停在周一凌晨回不来。
-    /// 线性映射全程可逆：进度 0 ↔ offset 0（今天、现在），
-    /// 进度 6 ↔ maxOffset，中间逐帧跟手不跳变。
+    /// 旧版按整条可滚动距离做比例映射：逐小时滚一整天（1344pt），
+    /// 天卡条只挪约 62pt、不到一张卡，看着两边不对齐。
+    /// 现在进度 i 时第 i 张卡正好顶到左缘（offset = i × 卡距），
+    /// 逐小时划到哪天，哪天的卡就定位到最左并高亮；
+    /// 反过来划天卡一张卡距，逐小时正好走一整天。
+    /// 天卡条尾部补了留白（见 DailyScrollCard），可滚动距离正好
+    /// 是 6 × 卡距，所以两端严格对应、全程可逆：
+    /// 进度 0 ↔ offset 0（今天、现在），进度 6 ↔ 最后一天顶到左缘，
+    /// 中间逐帧跟手不跳变，划回最左逐小时也回得来。
     func dayOffset(forDayFraction fraction: Double) -> CGFloat {
         let f = min(max(fraction, 0), Double(Self.dayCount - 1))
-        return dayMaxOffset * CGFloat(f / Double(Self.dayCount - 1))
+        return CGFloat(f) * Self.dayPitch
     }
 
     /// 天卡条 offset → 天进度（上式的逆映射，边界严格对应）
     func dayFraction(forDayOffset x: CGFloat) -> Double {
-        guard dayMaxOffset > 0 else { return 0 }
-        let progress = min(max(x / dayMaxOffset, 0), 1)
-        return Double(progress) * Double(Self.dayCount - 1)
+        min(max(Double(x / Self.dayPitch), 0), Double(Self.dayCount - 1))
     }
 
     // MARK: 两边滚动回调（只在 driver 是自己时回传对面）

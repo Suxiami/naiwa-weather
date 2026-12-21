@@ -124,7 +124,7 @@ struct TodayTomorrowCard: View {
     }
 }
 
-// MARK: - 7 天横滑卡（与逐小时表共享滚动进度联动，见 ForecastLink）
+// MARK: - 7 天横滑卡（与逐小时表按天对齐联动，见 ForecastLink）
 
 struct DailyScrollCard: View {
     let response: WeatherResponse
@@ -151,16 +151,25 @@ struct DailyScrollCard: View {
         self.confidenceColors = confs.map { $0?.color ?? .white }
     }
 
-    private var contentWidth: CGFloat {
+    private var cardsWidth: CGFloat {
         let cards = CGFloat(days.count) * ForecastLink.dayCardW
         let gaps = CGFloat(max(days.count - 1, 0))
             * (ForecastLink.dayPitch - ForecastLink.dayCardW)
         return cards + gaps
     }
 
-    private var contentVersion: String {
+    /// 尾部留白：按天对齐要求最后一天也能顶到左缘，
+    /// 可滚动距离须正好是 (天数-1) × 卡距。
+    /// 内容宽 = 视口宽 + 可滚动距离，差多少补多少留白
+    ///（7 天时约一个视口减一张卡宽，只在滚到最后两天时露出来）。
+    private func trailingPad(viewportW: CGFloat) -> CGFloat {
+        let scrollable = CGFloat(ForecastLink.dayCount - 1) * ForecastLink.dayPitch
+        return max(viewportW + scrollable - cardsWidth, 0)
+    }
+
+    private func contentVersion(viewportW: CGFloat) -> String {
         let dates = days.map(\.date).joined(separator: ",")
-        return "\(response.updatedAt ?? "")|\(dates)|\(link.dayIndex)"
+        return "\(response.updatedAt ?? "")|\(dates)|\(link.dayIndex)|\(Int(viewportW))"
     }
 
     var body: some View {
@@ -169,10 +178,13 @@ struct DailyScrollCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     CardTitle(text: "未来 7 天", systemImage: "calendar")
                     // UIKit 桥：联动每帧直接改 contentOffset，不走 SwiftUI 状态。
+                    // GeometryReader 只为拿到视口宽算尾部留白，滚动中不变。
+                    GeometryReader { proxy in
                     LinkedScrollView(
-                        contentSize: CGSize(width: contentWidth,
-                                            height: Self.cardHeight),
-                        contentVersion: contentVersion,
+                        contentSize: CGSize(
+                            width: cardsWidth + trailingPad(viewportW: proxy.size.width),
+                            height: Self.cardHeight),
+                        contentVersion: contentVersion(viewportW: proxy.size.width),
                         requests: link.dayRequests,
                         onScroll: { x, viewportW in
                             link.dailyScrolled(offsetX: x, viewportW: viewportW)
@@ -195,6 +207,9 @@ struct DailyScrollCard: View {
                                 .equatable()
                             }
                         }
+                        .padding(.trailing, trailingPad(viewportW: proxy.size.width))
+                    }
+                    .frame(width: proxy.size.width, height: Self.cardHeight)
                     }
                     .frame(height: Self.cardHeight)
                 }
