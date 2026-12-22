@@ -1,7 +1,7 @@
 import SwiftUI
 import Combine
 
-// MARK: - 逐小时表 ↔ 7 天卡 联动协调器
+// MARK: - 逐小时表 ↔ 8 天卡 联动协调器
 //
 // 按天对齐的共享进度映射（学彩云的跟手联动），不是 scrollTo 跳转：
 // - 划天卡：天卡 offset → 天进度（小数）→ 逐小时表 offset，逐帧跟随手指
@@ -37,15 +37,15 @@ final class ForecastLink: ObservableObject {
     private var hourCount = 168
     var hourViewportW: CGFloat = 320
     var dayViewportW: CGFloat = 320
-    /// 天卡条内容总宽（7 张卡 + 间距），由 DailyScrollCard 注册。
-    /// 尾部钳制要用它算最大 offset，默认按 7 天算。
+    /// 天卡条内容总宽（8 张卡 + 间距），由 DailyScrollCard 注册。
+    /// 尾部钳制要用它算最大 offset，默认按 8 天算。
     var dayCardsWidth: CGFloat = CGFloat(ForecastLink.dayCount) * ForecastLink.dayCardW
         + CGFloat(ForecastLink.dayCount - 1) * (ForecastLink.dayPitch - ForecastLink.dayCardW)
 
     static let colW: CGFloat = 56
     static let dayPitch: CGFloat = 106   // 天卡 96 + 间距 10
     static let dayCardW: CGFloat = 96
-    static let dayCount = 7
+    static let dayCount = 8
 
     func register(dayStartHours: [Int], hourCount: Int) {
         self.dayStartHours = dayStartHours
@@ -57,6 +57,12 @@ final class ForecastLink: ObservableObject {
     func registerDayViewport(width: CGFloat, cardsWidth: CGFloat) {
         if width > 0 { dayViewportW = width }
         if cardsWidth > 0 { dayCardsWidth = cardsWidth }
+    }
+
+    /// 逐小时表视口宽（表格出现/尺寸变化时注册）：算逐小时最大 offset 用，
+    /// 联动终点要对准它，两边才同时到底。
+    func registerHourViewport(width: CGFloat) {
+        if width > 0 { hourViewportW = width }
     }
 
     func setDay(_ index: Int) {
@@ -92,7 +98,9 @@ final class ForecastLink: ObservableObject {
 
     // MARK: 映射
 
-    /// 补齐到 7 天的起始小时：逐小时已加长到 168 小时（7 天），7 天卡每一天在表里都有真实对应小时。
+    /// 补齐到 8 天的起始小时：168 小时从当前整点起跨 8 个日历日，
+    /// 8 张天卡每一天在表里都有真实对应小时（凌晨 0 点整时第 8 天
+    /// 恰好没有小时，起始记为表尾，映射靠尾部钳制对齐）。
     private var extendedStarts: [Double] {
         var starts = dayStartHours.map(Double.init)
         while starts.count < Self.dayCount { starts.append(Double(hourCount)) }
@@ -100,36 +108,56 @@ final class ForecastLink: ObservableObject {
         return starts
     }
 
-    /// 天进度（0=今天卡居中 … 6）→ 逐小时表 offset
+    /// 逐小时表最大 offset：内容总宽 − 视口宽。
+    private var hourMaxOffset: CGFloat {
+        max(CGFloat(hourCount) * Self.colW - hourViewportW, 0)
+    }
+
+    /// 联动进度上限：逐小时滚到底时的天进度。
+    /// 进度定义为分段线性过 (每天起始小时, 天序) 再加虚拟终点
+    /// (表尾小时数, 8)：最后一天那截尾巴（不足 24 小时）也占一段进度，
+    /// 所以逐小时到底 ↔ 进度上限 ↔ 天卡到底，两边同时停，
+    /// 不再出现天卡到底了逐小时后面还有一大坨可划。
+    private var maxDayFraction: Double {
+        rawDayFraction(forHourOffset: hourMaxOffset)
+    }
+
+    /// 天进度 → 逐小时表 offset（分段线性，终点钳到表尾最大 offset）
     func hourOffset(forDayFraction fraction: Double) -> CGFloat {
         let starts = extendedStarts
-        let f = min(max(fraction, 0), Double(Self.dayCount - 1))
-        let i = min(Int(f.rounded(.down)), Self.dayCount - 2)
+        let f = min(max(fraction, 0), maxDayFraction)
+        // 锚点：每天起始小时对应整数进度，表尾对应进度 8
+        let anchors = starts + [Double(hourCount)]
+        let i = min(Int(f.rounded(.down)), Self.dayCount - 1)
         let t = f - Double(i)
-        let hourIndex = starts[i] + (starts[i + 1] - starts[i]) * t
-        return CGFloat(hourIndex) * Self.colW
+        let hourIndex = anchors[i] + (anchors[i + 1] - anchors[i]) * t
+        return min(CGFloat(hourIndex) * Self.colW, hourMaxOffset)
     }
 
-    /// 逐小时表 offset → 天进度
-    func dayFraction(forHourOffset x: CGFloat) -> Double {
+    /// 逐小时表 offset → 天进度（上式的逆映射，不做上限钳制，
+    /// 橡皮筋越界时进度可略超上限，天卡侧再钳）
+    private func rawDayFraction(forHourOffset x: CGFloat) -> Double {
         let starts = extendedStarts
+        let anchors = starts + [Double(hourCount)]
         let hourIndex = Double(x / Self.colW)
         if hourIndex <= 0 { return 0 }
-        for i in 0..<(Self.dayCount - 1) {
-            let span = starts[i + 1] - starts[i]
-            if span > 0, hourIndex < starts[i + 1] {
-                return Double(i) + (hourIndex - starts[i]) / span
+        for i in 0..<Self.dayCount {
+            let span = anchors[i + 1] - anchors[i]
+            if span > 0, hourIndex < anchors[i + 1] {
+                return Double(i) + (hourIndex - anchors[i]) / span
             }
         }
-        // 表尾之后：落在最后一个有数据的天
-        for i in stride(from: Self.dayCount - 1, through: 0, by: -1) {
-            if starts[i] < Double(hourCount) { return Double(i) }
-        }
-        return 0
+        return Double(Self.dayCount)
     }
 
-    /// 逐小时表 offset → 高亮哪天（探针取左缘后 2 列，和旧版行为一致）
+    func dayFraction(forHourOffset x: CGFloat) -> Double {
+        rawDayFraction(forHourOffset: x)
+    }
+
+    /// 逐小时表 offset → 高亮哪天（探针取左缘后 2 列，和旧版行为一致；
+    /// 滚到底直接高亮最后一天，凌晨尾巴为零时也对得上）
     func dayIndex(forHourOffset x: CGFloat) -> Int {
+        if x >= hourMaxOffset - 0.5 { return Self.dayCount - 1 }
         let starts = extendedStarts
         let probe = Double(x / Self.colW) + 2
         var result = 0
@@ -149,23 +177,23 @@ final class ForecastLink: ObservableObject {
 
     /// 天进度 → 天卡条 offset：按天对齐 + 尾部钳制。
     ///
-    /// 7 张卡总宽 732pt、视口约 361pt，最大 offset 只有约 371pt，
-    /// 不够 6 × 卡距（636pt）让每一天都顶到左缘。所以用平滑曲线
-    /// offset = maxOffset × (1 − (1 − t)^k)，t = 进度 / 6：
-    /// k 取 (6 × 卡距) / maxOffset，起点斜率正好是一天一张卡距，
+    /// 8 张卡总宽 838pt、视口约 361pt，最大 offset 约 477pt，
+    /// 不够进度上限 × 卡距让每一天都顶到左缘。所以用平滑曲线
+    /// offset = maxOffset × (1 − (1 − t)^k)，t = 进度 / 进度上限：
+    /// k 取 (进度上限 × 卡距) / maxOffset，起点斜率正好是一天一张卡距，
     /// 前几天接近顶左缘对齐；越靠尾部斜率越小、自然减速，
-    /// 进度 6 时 offset = maxOffset，最后一天高亮但不顶左缘，
+    /// 进度到上限时 offset = maxOffset，最后一天高亮但不顶左缘，
     /// 最后几张卡正常排满视口、右边不露空白。
     /// 曲线严格单调，有解析逆映射（见下），两端严格对应、全程可逆：
-    /// 进度 0 ↔ offset 0（今天、现在），进度 6 ↔ 尾部钳制处，
+    /// 进度 0 ↔ offset 0（今天、现在），进度上限 ↔ 两边同时到底，
     /// 中间逐帧跟手无折点，划回最左逐小时也回得来。
     func dayOffset(forDayFraction fraction: Double) -> CGFloat {
-        let span = Double(Self.dayCount - 1)
+        let span = maxDayFraction
         let f = min(max(fraction, 0), span)
         let maxOffset = dayMaxOffset
-        // 卡片全装得下不用滚；视口极窄、maxOffset 够 6 × 卡距时
+        // 卡片全装得下不用滚；视口极窄、maxOffset 够进度上限 × 卡距时
         // 退化为纯左缘对齐
-        guard maxOffset > 0 else { return 0 }
+        guard maxOffset > 0, span > 0 else { return 0 }
         guard maxOffset < CGFloat(span) * Self.dayPitch else {
             return CGFloat(f) * Self.dayPitch
         }
@@ -177,9 +205,9 @@ final class ForecastLink: ObservableObject {
     /// 天卡条 offset → 天进度（上式的逆映射，边界严格对应；
     /// 橡皮筋越界 offset 先钳到 0…maxOffset 再反算）
     func dayFraction(forDayOffset x: CGFloat) -> Double {
-        let span = Double(Self.dayCount - 1)
+        let span = maxDayFraction
         let maxOffset = dayMaxOffset
-        guard maxOffset > 0, maxOffset < CGFloat(span) * Self.dayPitch else {
+        guard maxOffset > 0, span > 0, maxOffset < CGFloat(span) * Self.dayPitch else {
             return min(max(Double(x / Self.dayPitch), 0), span)
         }
         let k = Double(CGFloat(span) * Self.dayPitch / maxOffset)
@@ -256,15 +284,15 @@ struct HourlyTableData {
 
     init(response: WeatherResponse) {
         let hours = Array((response.hourly ?? []).prefix(168))
-        let days = Array((response.daily ?? []).prefix(7))
+        let days = Array((response.daily ?? []).prefix(8))
         self.hours = hours
         self.days = days
         self.version = Self.versionKey(response: response, hours: hours)
 
         let offset = Int64(response.utcOffsetSeconds ?? TimeZone.current.secondsFromGMT())
         let dayStartsUnix: [Int64] = days.map { Self.dayStartUnix($0.date, offset: offset) ?? 0 }
-        // 168 小时从现在起算会跨到第 8 个日历日凌晨，那几小时归属记为 7
-        // （逐日只有 7 天卡，联动高亮时钳到最后一天，日期 pill 按真实日期显示）。
+        // 168 小时从现在起算会跨到第 8 个日历日，那几小时归属记为 7，
+        // 与第 8 张天卡一一对应。
         let firstDayNumber = dayStartsUnix.first.map { ($0 + offset) / 86400 }
         var hourDay: [Int] = []
         hourDay.reserveCapacity(hours.count)
@@ -299,7 +327,7 @@ struct HourlyTableData {
                     pill = "\(Self.shortDate(day.date)) "
                         + WeatherFormat.weekdayLabel(dateString: day.date, isToday: hourDay[i] == 0)
                 } else {
-                    // 第 8 个日历日（168 小时尾巴）：按真实日期显示，不冒充第 7 天
+                    // 逐日数据缺第 8 天时（旧接口）按真实日期显示，不冒充
                     pill = Self.datePill(unixTime: hour.time, offset: offset)
                 }
             }
@@ -470,7 +498,7 @@ struct HourlyTableData {
 
 /// 顶部日期/图标/状况，温度折线（数字标注 + 24h 前虚线 + 图例），
 /// 下面空气/紫外线/风力/阵风/降雨色块行（Canvas 一次画完），底部时间轴。
-/// 与 7 天卡共享滚动进度联动，见 ForecastLink。
+/// 与 8 天卡共享滚动进度联动，见 ForecastLink。
 struct HourlyTableCard: View {
     let response: WeatherResponse
     let link: ForecastLink
@@ -637,6 +665,8 @@ struct HourlyTableCard: View {
         HStack(alignment: .top, spacing: 4) {
             labelColumn
             // UIKit 桥：联动每帧直接改 contentOffset，不走 SwiftUI 状态重算。
+            // GeometryReader 只为拿到视口宽注册给联动算逐小时最大 offset。
+            GeometryReader { proxy in
             LinkedScrollView(
                 contentSize: CGSize(
                     width: HourlyTableLayout.contentWidth(hourCount: data.hours.count),
@@ -664,6 +694,12 @@ struct HourlyTableCard: View {
                     }
                 )
                 .equatable()
+            }
+            .frame(width: proxy.size.width, height: tableHeight)
+            .onAppear { link.registerHourViewport(width: proxy.size.width) }
+            .onChange(of: proxy.size.width) { _, width in
+                link.registerHourViewport(width: width)
+            }
             }
             .frame(height: tableHeight)
         }

@@ -130,7 +130,7 @@ async function srcQweather(env, lat, lon, locKey) {
   const [cur, hourly, daily, warning, minutely, air, indices] = await Promise.all([
     cachedJSON("qweather", `current:${locKey}`, () => qweather(env, `/weather/v1/current/${lat}/${lon}?lang=zh`)),
     cachedJSON("qweather", `hourly168:${locKey}`, () => qweather(env, `/weather/v1/hourly/${lat}/${lon}?hours=168&lang=zh&localTime=true`)),
-    cachedJSON("qweather", `daily:${locKey}`, () => qweather(env, `/weather/v1/daily/${lat}/${lon}?days=7&lang=zh&localTime=true`)),
+    cachedJSON("qweather", `daily8:${locKey}`, () => qweather(env, `/weather/v1/daily/${lat}/${lon}?days=8&lang=zh&localTime=true`)),
     cachedJSON("qweather", `warning:${locKey}`, () => qweather(env, `/weatheralert/v1/current/${lat}/${lon}?lang=zh&localTime=true`)).catch(() => null),
     cachedJSON("qweather", `minutely:${locKey}`, () => qweather(env, `/v7/minutely/5m?location=${lon},${lat}&lang=zh`)).catch(() => null),
     // 空气质量/生活指数各多一次调用, 30 分钟缓存; 每月约 2*48*30=2880 次, 远低于基础组 5 万免费额度
@@ -207,8 +207,8 @@ async function srcQweather(env, lat, lon, locKey) {
 }
 
 async function srcCaiyun(env, lat, lon, locKey) {
-  const d = await cachedJSON("caiyun", `weather168:${locKey}`, () =>
-    fetchJSON(`https://api.caiyunapp.com/v2.6/${env.CAIYUN_TOKEN}/${lon},${lat}/weather.json?hourlysteps=168&dailysteps=7`));
+  const d = await cachedJSON("caiyun", `weather168d8:${locKey}`, () =>
+    fetchJSON(`https://api.caiyunapp.com/v2.6/${env.CAIYUN_TOKEN}/${lon},${lat}/weather.json?hourlysteps=168&dailysteps=8`));
   const r = d.result;
   const out = { hourly: new Map(), daily: new Map() };
   out.current = {
@@ -440,10 +440,13 @@ async function buildWeather(env, lat, lon) {
       sources: rows.map(({ feelsLike, humidity, windKmh, windGustKmh, uvIndex, pressure, cloudCover, aqi, ...rest }) => rest),
     });
   }
-  // 逐日: 今天起 7 天 (当地日期)
+  // 逐日: 今天起 8 天 (当地日期)。168 小时从当前整点起跨 8 个日历日,
+  // 天卡补第 8 张两边才同时到底; 同批请求改天数参数 (和风 days=8 官方 1-30,
+  // 彩云 dailysteps=8 官方 1-16 超套餐自动截断, Open-Meteo forecast_days=8 已有),
+  // 调用次数零新增。第 8 天心知 (免费 3 天) 等源缺席, 投票源数如实减少。
   const todayLocal = new Date(Date.now() + utcOffsetSeconds * 1000);
   const daily = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 8; i++) {
     const date = new Date(todayLocal.getTime() + i * 86400000).toISOString().slice(0, 10);
     const rows = sortSources(sources.map((s) => s.daily.get(date)).filter(Boolean));
     if (!rows.length) continue;

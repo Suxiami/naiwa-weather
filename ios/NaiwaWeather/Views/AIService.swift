@@ -698,7 +698,7 @@ enum AIWeatherContext {
             }
             lines.append("未来24小时（每3小时）：\n" + parts.joined(separator: "\n"))
         }
-        for day in (response.daily ?? []).prefix(7) {
+        for day in (response.daily ?? []).prefix(8) {
             var s = "\(day.date)：\(day.condition ?? "--")"
             if let lo = day.tmin, let hi = day.tmax { s += " \(fmt(lo))–\(fmt(hi))°C" }
             if let r = day.rainProb { s += "，降雨概率 \(Int(r.rounded()))%" }

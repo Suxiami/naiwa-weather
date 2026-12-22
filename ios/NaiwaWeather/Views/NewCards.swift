@@ -124,14 +124,14 @@ struct TodayTomorrowCard: View {
     }
 }
 
-// MARK: - 7 天横滑卡（与逐小时表按天对齐联动，见 ForecastLink）
+// MARK: - 8 天横滑卡（与逐小时表按天对齐联动，见 ForecastLink）
 
 struct DailyScrollCard: View {
     let response: WeatherResponse
     @ObservedObject var link: ForecastLink
     var onSelect: (DailyWeather) -> Void = { _ in }
 
-    /// 天卡固定高度（UIKit 桥需要确切 contentSize，也让 7 张卡对齐）。
+    /// 天卡固定高度（UIKit 桥需要确切 contentSize，也让 8 张卡对齐）。
     static let cardHeight: CGFloat = 266
 
     private let days: [DailyWeather]
@@ -143,7 +143,7 @@ struct DailyScrollCard: View {
         self.response = response
         self.link = link
         self.onSelect = onSelect
-        let days = Array((response.daily ?? []).prefix(7))
+        let days = Array((response.daily ?? []).prefix(8))
         self.days = days
         // 置信度 init 算一次，滚动/高亮变化不重算
         let confs = days.indices.map { ConfidenceCalc.daily(days[$0], index: $0) }
@@ -167,7 +167,7 @@ struct DailyScrollCard: View {
         if !days.isEmpty {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    CardTitle(text: "未来 7 天", systemImage: "calendar")
+                    CardTitle(text: "未来 8 天", systemImage: "calendar")
                     // UIKit 桥：联动每帧直接改 contentOffset，不走 SwiftUI 状态。
                     // 内容宽就是卡片总宽、不补尾部留白：联动映射做尾部钳制
                     // （见 ForecastLink.dayOffset），滚到尾最后几张排满视口。
@@ -352,7 +352,7 @@ private struct DayColumnCard: View, Equatable {
     }
 }
 
-// MARK: - 7 天列表（高亮跟随联动天，独立观察 link，不拖累整屏重绘）
+// MARK: - 8 天列表（高亮跟随联动天，独立观察 link，不拖累整屏重绘）
 
 struct DailyListCard: View {
     let response: WeatherResponse
@@ -360,12 +360,12 @@ struct DailyListCard: View {
     var onSelect: (DailyWeather) -> Void = { _ in }
 
     var body: some View {
-        let days = Array((response.daily ?? []).prefix(7))
+        let days = Array((response.daily ?? []).prefix(8))
         let weekMin = days.compactMap(\.tmin).min()
         let weekMax = days.compactMap(\.tmax).max()
         GlassCard {
             VStack(alignment: .leading, spacing: 6) {
-                CardTitle(text: "7 天预报", systemImage: "calendar")
+                CardTitle(text: "8 天预报", systemImage: "calendar")
                     .padding(.bottom, 4)
                 if days.isEmpty {
                     Text("暂无逐日数据")
