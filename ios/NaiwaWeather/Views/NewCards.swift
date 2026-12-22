@@ -126,17 +126,59 @@ struct TodayTomorrowCard: View {
 
 // MARK: - 8 天横滑卡（与逐小时表按天对齐联动，见 ForecastLink）
 
+/// 天卡自定义配置（持久化开关打包传递，Equatable 让卡片按需重绘）
+struct DailyCardConfig: Equatable {
+    var showDayNight = true    // 昼夜天气
+    var showChange = true      // 升降温提醒
+    var showAir = true         // 空气 AQI
+    var showWind = true        // 风力
+    var showGust = false       // 阵风
+    var showRain = false       // 降雨概率
+    var showConfidence = true  // 置信度
+    var trendStyle = false     // false=高低温文字，true=温度趋势条
+}
+
 struct DailyScrollCard: View {
     let response: WeatherResponse
     @ObservedObject var link: ForecastLink
     var onSelect: (DailyWeather) -> Void = { _ in }
 
-    /// 天卡固定高度（UIKit 桥需要确切 contentSize，也让 8 张卡对齐）。
-    static let cardHeight: CGFloat = 266
+    @AppStorage("dailyShowDayNight") private var showDayNight = true
+    @AppStorage("dailyShowChange") private var showChange = true
+    @AppStorage("dailyShowAir") private var showAir = true
+    @AppStorage("dailyShowWind") private var showWind = true
+    @AppStorage("dailyShowGust") private var showGust = false
+    @AppStorage("dailyShowRain") private var showRain = false
+    @AppStorage("dailyShowConfidence") private var showConfidence = true
+    @AppStorage("dailyTrendStyle") private var trendStyle = false
+
+    private var config: DailyCardConfig {
+        DailyCardConfig(showDayNight: showDayNight, showChange: showChange,
+                        showAir: showAir, showWind: showWind, showGust: showGust,
+                        showRain: showRain, showConfidence: showConfidence,
+                        trendStyle: trendStyle)
+    }
+
+    /// 天卡高度随可见行数增减（UIKit 桥需要确切 contentSize）。
+    /// 基准 266 对应默认行组合，每多/少一行约 23pt。
+    private var cardHeight: CGFloat {
+        var delta = 0
+        if showGust { delta += 1 }
+        if showRain { delta += 1 }
+        if !showDayNight { delta -= 2 }
+        if !showChange { delta -= 1 }
+        if !showAir { delta -= 1 }
+        if !showWind { delta -= 1 }
+        if !showConfidence { delta -= 1 }
+        if trendStyle { delta += 1 }
+        return max(266 + CGFloat(delta) * 23, 150)
+    }
 
     private let days: [DailyWeather]
     private let confidences: [Int?]
     private let confidenceColors: [Color]
+    private let weekMin: Double?
+    private let weekMax: Double?
 
     init(response: WeatherResponse, link: ForecastLink,
          onSelect: @escaping (DailyWeather) -> Void = { _ in }) {
@@ -149,6 +191,8 @@ struct DailyScrollCard: View {
         let confs = days.indices.map { ConfidenceCalc.daily(days[$0], index: $0) }
         self.confidences = confs.map { $0?.percent }
         self.confidenceColors = confs.map { $0?.color ?? .white }
+        self.weekMin = days.compactMap(\.tmin).min()
+        self.weekMax = days.compactMap(\.tmax).max()
     }
 
     private var cardsWidth: CGFloat {
@@ -160,14 +204,48 @@ struct DailyScrollCard: View {
 
     private func contentVersion(viewportW: CGFloat) -> String {
         let dates = days.map(\.date).joined(separator: ",")
-        return "\(response.updatedAt ?? "")|\(dates)|\(link.dayIndex)|\(Int(viewportW))"
+        let cfg = "\(showDayNight)\(showChange)\(showAir)\(showWind)\(showGust)\(showRain)\(showConfidence)\(trendStyle)"
+        return "\(response.updatedAt ?? "")|\(dates)|\(link.dayIndex)|\(Int(viewportW))|\(cfg)"
+    }
+
+    /// 「自定义」勾选：开关天卡各行 + 温度样式，AppStorage 持久化
+    private var customMenu: some View {
+        Menu {
+            Toggle("昼夜天气", isOn: $showDayNight)
+            Toggle("升降温提醒", isOn: $showChange)
+            Toggle("空气", isOn: $showAir)
+            Toggle("风力", isOn: $showWind)
+            Toggle("阵风", isOn: $showGust)
+            Toggle("降雨概率", isOn: $showRain)
+            Toggle("置信度", isOn: $showConfidence)
+            Divider()
+            Picker("温度样式", selection: $trendStyle) {
+                Text("高低温").tag(false)
+                Text("温度趋势").tag(true)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "slider.horizontal.3")
+                Text("自定义")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Color.white.opacity(0.16), in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
+        }
+        .accessibilityLabel("自定义天卡")
     }
 
     var body: some View {
         if !days.isEmpty {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    CardTitle(text: "未来 8 天", systemImage: "calendar")
+                    HStack {
+                        CardTitle(text: "未来 8 天", systemImage: "calendar")
+                        Spacer()
+                        customMenu
+                    }
                     // UIKit 桥：联动每帧直接改 contentOffset，不走 SwiftUI 状态。
                     // 内容宽就是卡片总宽、不补尾部留白：联动映射做尾部钳制
                     // （见 ForecastLink.dayOffset），滚到尾最后几张排满视口。
@@ -176,7 +254,7 @@ struct DailyScrollCard: View {
                     LinkedScrollView(
                         contentSize: CGSize(
                             width: cardsWidth,
-                            height: Self.cardHeight),
+                            height: cardHeight),
                         contentVersion: contentVersion(viewportW: proxy.size.width),
                         requests: link.dayRequests,
                         onScroll: { x, viewportW in
@@ -195,13 +273,17 @@ struct DailyScrollCard: View {
                                     confidence: confidences[i],
                                     confidenceColor: confidenceColors[i],
                                     linked: i == link.dayIndex,
+                                    config: config,
+                                    cardHeight: cardHeight,
+                                    weekMin: weekMin,
+                                    weekMax: weekMax,
                                     onTap: { tapDay(index: i) }
                                 )
                                 .equatable()
                             }
                         }
                     }
-                    .frame(width: proxy.size.width, height: Self.cardHeight)
+                    .frame(width: proxy.size.width, height: cardHeight)
                     .onAppear {
                         link.registerDayViewport(width: proxy.size.width,
                                                  cardsWidth: cardsWidth)
@@ -211,7 +293,7 @@ struct DailyScrollCard: View {
                                                  cardsWidth: cardsWidth)
                     }
                     }
-                    .frame(height: Self.cardHeight)
+                    .frame(height: cardHeight)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -241,6 +323,10 @@ private struct DayColumnCard: View, Equatable {
     let confidence: Int?
     let confidenceColor: Color
     let linked: Bool
+    var config = DailyCardConfig()
+    var cardHeight: CGFloat = 266
+    var weekMin: Double?
+    var weekMax: Double?
     var onTap: () -> Void = {}
 
     static func == (lhs: DayColumnCard, rhs: DayColumnCard) -> Bool {
@@ -248,6 +334,10 @@ private struct DayColumnCard: View, Equatable {
             && lhs.prevTmax == rhs.prevTmax
             && lhs.confidence == rhs.confidence
             && lhs.linked == rhs.linked
+            && lhs.config == rhs.config
+            && lhs.cardHeight == rhs.cardHeight
+            && lhs.weekMin == rhs.weekMin
+            && lhs.weekMax == rhs.weekMax
     }
 
     var body: some View {
@@ -256,7 +346,7 @@ private struct DayColumnCard: View, Equatable {
                 topPart
                 bottomPart
             }
-            .frame(width: 96, height: DailyScrollCard.cardHeight - 24, alignment: .top)
+            .frame(width: 96, height: cardHeight - 24, alignment: .top)
             .padding(.vertical, 12)
             .background(Color.white.opacity(linked ? 0.22 : 0.08),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -279,43 +369,103 @@ private struct DayColumnCard: View, Equatable {
             .foregroundStyle(Color.white)
         Text(WeatherFormat.monthDayLabel(dateString: day.date))
             .font(.caption2).foregroundStyle(Color.white.opacity(0.65))
-        changeTag
-        Image(systemName: WeatherStyle.symbolName(condition: day.conditionDay ?? day.condition, isNight: false))
-            .font(.title3)
-            .foregroundStyle(WeatherStyle.symbolColor(condition: day.conditionDay ?? day.condition, isNight: false))
-        Text(day.conditionDay ?? day.condition ?? "--")
-            .font(.caption).foregroundStyle(Color.white.opacity(0.9)).lineLimit(1)
+        if config.showChange { changeTag }
+        if config.showDayNight {
+            Image(systemName: WeatherStyle.symbolName(condition: day.conditionDay ?? day.condition, isNight: false))
+                .font(.title3)
+                .foregroundStyle(WeatherStyle.symbolColor(condition: day.conditionDay ?? day.condition, isNight: false))
+            Text(day.conditionDay ?? day.condition ?? "--")
+                .font(.caption).foregroundStyle(Color.white.opacity(0.9)).lineLimit(1)
+        }
     }
 
     @ViewBuilder
     private var bottomPart: some View {
-        Text("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
-            .font(.subheadline.weight(.semibold).monospacedDigit())
-            .foregroundStyle(Color.white)
-        HStack(spacing: 3) {
-            Image(systemName: "moon.fill").font(.caption2)
-            Text(day.conditionNight ?? "--").font(.caption2).lineLimit(1)
+        if config.trendStyle {
+            trendBar
+        } else {
+            Text("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Color.white)
         }
-        .foregroundStyle(Color.white.opacity(0.75))
-        if let wind = day.windMaxKmh {
-            Label(WeatherFormat.wind(wind), systemImage: "wind")
+        if config.showDayNight {
+            HStack(spacing: 3) {
+                Image(systemName: "moon.fill").font(.caption2)
+                Text(day.conditionNight ?? "--").font(.caption2).lineLimit(1)
+            }
+            .foregroundStyle(Color.white.opacity(0.75))
+        }
+        if config.showWind, let wind = day.windMaxKmh {
+            Label("\(windArrow(day.windDirDegree))\(WeatherFormat.wind(wind))",
+                  systemImage: "wind")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(Color.white.opacity(0.75))
         }
-        if let aqi = day.aqi {
+        if config.showGust, let gust = day.windGustMaxKmh {
+            Label("阵风 \(WeatherFormat.wind(gust))", systemImage: "wind")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.75))
+        }
+        if config.showRain {
+            Label("降雨 \(WeatherFormat.percent(day.rainProb))",
+                  systemImage: "cloud.rain.fill")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.75))
+        }
+        if config.showAir, let aqi = day.aqi {
             Text("AQI \(Int(aqi.rounded()))")
                 .font(.caption2.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(aqiColor(aqi).opacity(0.35), in: Capsule())
                 .foregroundStyle(Color.white)
         }
-        if let confidence {
+        if config.showConfidence, let confidence {
             Text("置信 \(confidence)%")
                 .font(.caption2.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(confidenceColor.opacity(0.35), in: Capsule())
                 .foregroundStyle(Color.white)
         }
+    }
+
+    /// 温度趋势样式：8 天统一刻度的温度区间条 + 高低温小字
+    private var trendBar: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text(WeatherFormat.temp(day.tmin))
+                Spacer()
+                Text(WeatherFormat.temp(day.tmax))
+            }
+            .font(.caption2.weight(.semibold).monospacedDigit())
+            .foregroundStyle(Color.white)
+            GeometryReader { geo in
+                let lo = weekMin ?? 0
+                let span = max((weekMax ?? 1) - lo, 0.1)
+                let start = CGFloat(((day.tmin ?? lo) - lo) / span)
+                let end = CGFloat(((day.tmax ?? lo) - lo) / span)
+                Capsule()
+                    .fill(Color.white.opacity(0.18))
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(LinearGradient(
+                                colors: [Color.cyan, Color.green, Color.orange],
+                                startPoint: .leading, endPoint: .trailing))
+                            .frame(width: max(6, geo.size.width * (end - start)))
+                            .offset(x: geo.size.width * start)
+                    }
+            }
+            .frame(width: 76, height: 7)
+        }
+        .frame(width: 76)
+    }
+
+    /// 风向箭头（指向风吹去的方向，八方位）
+    private func windArrow(_ direction: Double?) -> String {
+        guard let direction else { return "" }
+        let arrows = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
+        let toward = (direction + 180).truncatingRemainder(dividingBy: 360)
+        let sector = Int(((toward + 22.5).truncatingRemainder(dividingBy: 360)) / 45)
+        return arrows[sector]
     }
 
     @ViewBuilder

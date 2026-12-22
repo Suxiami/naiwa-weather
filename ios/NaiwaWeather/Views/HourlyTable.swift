@@ -275,7 +275,9 @@ struct HourlyTableData {
     let hourDay: [Int]
     let dayStarts: [Int]
     let headers: [Header]
-    /// 固定顺序：空气 / 紫外线 / 风力 / 阵风 / 降雨 / 置信
+    /// 状况分段（连续同状况合并）：温度线下方底色带 + 状况文字对齐时段
+    let conditionSegments: [(start: Int, count: Int, condition: String, color: Color)]
+    /// 固定顺序：空气 / 紫外线 / 风力 / 阵风 / 降雨 / 置信 / 体感 / 湿度 / 气压 / 云量
     let rows: [[Cell]]
     let yesterdayTemps: [Double?]
     let timeLabels: [String]
@@ -340,12 +342,26 @@ struct HourlyTableData {
         }
         self.headers = headers
 
+        var segments: [(start: Int, count: Int, condition: String, color: Color)] = []
+        for (i, hour) in hours.enumerated() {
+            let condition = hour.condition ?? "--"
+            if var last = segments.last, last.condition == condition,
+               last.start + last.count == i {
+                last.count += 1
+                segments[segments.count - 1] = last
+            } else {
+                segments.append((start: i, count: 1, condition: condition,
+                                 color: Self.conditionColor(condition)))
+            }
+        }
+        self.conditionSegments = segments
+
         let uvFallback = response.daily?.first?.uvMax
         self.rows = [
             hours.map { Self.airCell($0.aqi) },
             hours.map { Self.uvCell($0.uvIndex ?? uvFallback) },
-            hours.map { Self.windCell($0.windKmh) },
-            hours.map { Self.windCell($0.windGustKmh) },
+            hours.map { Self.windCell($0.windKmh, direction: $0.windDirDegree) },
+            hours.map { Self.windCell($0.windGustKmh, direction: nil) },
             hours.map { Self.rainCell($0.rainProb) },
             hours.indices.map { i in
                 guard let conf = ConfidenceCalc.hourly(hours[i], index: i) else {
@@ -353,6 +369,12 @@ struct HourlyTableData {
                 }
                 return Cell(text: "\(conf.percent)%", color: conf.color)
             },
+            hours.map { Self.tempCell($0.feelsLike) },
+            hours.map { Self.percentCell($0.humidity,
+                                         color: Color(red: 0.15, green: 0.55, blue: 0.60)) },
+            hours.map { Self.pressureCell($0.pressure) },
+            hours.map { Self.percentCell($0.cloudCover,
+                                         color: Color(red: 0.45, green: 0.50, blue: 0.65)) },
         ]
 
         // 昨天同小时温度：建字典一次查，不要每列线性扫
@@ -360,8 +382,12 @@ struct HourlyTableData {
         for point in response.yesterdayHourly ?? [] {
             if let temp = point.temp { yesterdayByHour[point.time] = temp }
         }
-        let yesterday: [Double?] = hours.map { hour in
-            yesterdayByHour[hour.time - 86400]
+        // 24h 前温度：每个时刻往前 24 小时。前 24 格用昨天实测，
+        // 之后直接错位 24 格取已有逐小时数据，全程连续不断。
+        let yesterday: [Double?] = hours.indices.map { i in
+            if i >= 24 { return hours[i - 24].temp }
+            let hour = hours[i]
+            return yesterdayByHour[hour.time - 86400]
                 ?? yesterdayByHour[hour.time - 86400 + 1800]
                 ?? yesterdayByHour[hour.time - 86400 - 1800]
         }
@@ -462,7 +488,7 @@ struct HourlyTableData {
         }
     }
 
-    private static func windCell(_ v: Double?) -> Cell {
+    private static func windCell(_ v: Double?, direction: Double?) -> Cell {
         guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
         let bounds: [Double] = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118]
         var level = 12
@@ -477,7 +503,53 @@ struct HourlyTableData {
         case ..<7: color = .orange
         default: color = .red
         }
-        return Cell(text: "\(level)级", color: color)
+        // 箭头指向风吹去的方向（来向 + 180°），八方位
+        var text = "\(level)级"
+        if let direction {
+            let arrows = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
+            let toward = (direction + 180).truncatingRemainder(dividingBy: 360)
+            let sector = Int(((toward + 22.5).truncatingRemainder(dividingBy: 360)) / 45)
+            text = arrows[sector] + text
+        }
+        return Cell(text: text, color: color)
+    }
+
+    private static func tempCell(_ v: Double?) -> Cell {
+        guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
+        let color: Color
+        switch v {
+        case ..<5: color = Color(red: 0.20, green: 0.45, blue: 0.85)
+        case ..<15: color = Color(red: 0.15, green: 0.65, blue: 0.60)
+        case ..<25: color = Color(red: 0.35, green: 0.70, blue: 0.30)
+        case ..<32: color = .orange
+        default: color = .red
+        }
+        return Cell(text: "\(Int(v.rounded()))°", color: color)
+    }
+
+    private static func percentCell(_ v: Double?, color: Color) -> Cell {
+        guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
+        return Cell(text: "\(Int(v.rounded()))%", color: color)
+    }
+
+    private static func pressureCell(_ v: Double?) -> Cell {
+        guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
+        return Cell(text: "\(Int(v.rounded()))",
+                    color: Color(red: 0.40, green: 0.35, blue: 0.65))
+    }
+
+    /// 状况分段带底色：对比强、一眼分清时段
+    private static func conditionColor(_ condition: String) -> Color {
+        if condition.contains("雷") { return Color(red: 0.45, green: 0.30, blue: 0.80) }
+        if condition.contains("雪") { return Color(red: 0.55, green: 0.75, blue: 0.95) }
+        if condition.contains("雨") { return Color(red: 0.15, green: 0.40, blue: 0.90) }
+        if condition.contains("雾") || condition.contains("霾") {
+            return Color(red: 0.45, green: 0.55, blue: 0.50)
+        }
+        if condition.contains("晴") { return Color(red: 0.95, green: 0.60, blue: 0.15) }
+        if condition.contains("多云") { return Color(red: 0.35, green: 0.55, blue: 0.85) }
+        if condition.contains("阴") { return Color(red: 0.45, green: 0.50, blue: 0.60) }
+        return Color(red: 0.20, green: 0.60, blue: 0.65)
     }
 
     private static func rainCell(_ v: Double?) -> Cell {
@@ -512,6 +584,10 @@ struct HourlyTableCard: View {
     @AppStorage("hourlyRowGust") private var showGust = true
     @AppStorage("hourlyRowRain") private var showRain = true
     @AppStorage("hourlyRowConf") private var showConf = false
+    @AppStorage("hourlyRowFeels") private var showFeels = false
+    @AppStorage("hourlyRowHumidity") private var showHumidity = false
+    @AppStorage("hourlyRowPressure") private var showPressure = false
+    @AppStorage("hourlyRowCloud") private var showCloud = false
     @AppStorage("hourlyScatter") private var scatter = false
     @State private var selectedIndex: Int?
 
@@ -531,6 +607,10 @@ struct HourlyTableCard: View {
         if showGust { rows.append(3) }
         if showRain { rows.append(4) }
         if showConf { rows.append(5) }
+        if showFeels { rows.append(6) }
+        if showHumidity { rows.append(7) }
+        if showPressure { rows.append(8) }
+        if showCloud { rows.append(9) }
         return rows
     }
 
@@ -556,28 +636,66 @@ struct HourlyTableCard: View {
     // MARK: 头部
 
     private var headerRow: some View {
-        HStack {
+        HStack(spacing: 8) {
             CardTitle(text: "逐小时预报", systemImage: "clock.fill")
             Spacer()
+            sunTimes
             settingsMenu
         }
     }
 
+    /// 右上角今日日出日落
+    @ViewBuilder
+    private var sunTimes: some View {
+        if let today = response.daily?.first,
+           let sunrise = Self.timeText(today.sunrise),
+           let sunset = Self.timeText(today.sunset) {
+            HStack(spacing: 8) {
+                Label(sunrise, systemImage: "sunrise.fill")
+                Label(sunset, systemImage: "sunset.fill")
+            }
+            .font(.caption2.weight(.medium).monospacedDigit())
+            .foregroundStyle(Color.white.opacity(0.85))
+            .lineLimit(1)
+            .fixedSize()
+        }
+    }
+
+    /// "2026-12-22T06:52+08:00" -> "06:52"
+    private static func timeText(_ iso: String?) -> String? {
+        guard let iso, let t = iso.firstIndex(of: "T") else { return nil }
+        let rest = iso[iso.index(after: t)...]
+        guard rest.count >= 5 else { return nil }
+        return String(rest.prefix(5))
+    }
+
+    /// 「自定义」勾选：开关各行，AppStorage 持久化
     private var settingsMenu: some View {
         Menu {
-            Toggle("空气质量行", isOn: $showAir)
-            Toggle("紫外线行", isOn: $showUV)
-            Toggle("风力行", isOn: $showWind)
-            Toggle("阵风行", isOn: $showGust)
-            Toggle("降雨概率行", isOn: $showRain)
-            Toggle("置信度行", isOn: $showConf)
+            Toggle("空气", isOn: $showAir)
+            Toggle("紫外线", isOn: $showUV)
+            Toggle("风力", isOn: $showWind)
+            Toggle("阵风", isOn: $showGust)
+            Toggle("降雨", isOn: $showRain)
+            Toggle("置信度", isOn: $showConf)
+            Toggle("体感", isOn: $showFeels)
+            Toggle("湿度", isOn: $showHumidity)
+            Toggle("气压", isOn: $showPressure)
+            Toggle("云量", isOn: $showCloud)
             Divider()
             Toggle("散点图", isOn: $scatter)
         } label: {
-            Image(systemName: "slider.horizontal.3")
-                .foregroundStyle(Color.white.opacity(0.9))
+            HStack(spacing: 4) {
+                Image(systemName: "slider.horizontal.3")
+                Text("自定义")
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Color.white.opacity(0.16), in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
         }
-        .accessibilityLabel("表格设置")
+        .accessibilityLabel("自定义逐小时行")
     }
 
     @ViewBuilder
@@ -706,7 +824,7 @@ struct HourlyTableCard: View {
     }
 
     private var labelColumn: some View {
-        let labels = ["空气", "紫外线", "风力", "阵风", "降雨", "置信"]
+        let labels = ["空气", "紫外线", "风力", "阵风", "降雨", "置信", "体感", "湿度", "气压", "云量"]
         return VStack(alignment: .trailing, spacing: HourlyTableLayout.spacing) {
             Color.clear.frame(width: 40, height: HourlyTableLayout.headerH)
             rowLabel("温度", height: HourlyTableLayout.chartH)
@@ -729,8 +847,10 @@ struct HourlyTableCard: View {
 enum HourlyTableLayout {
     static let colW: CGFloat = 56
     static let headerH: CGFloat = 66
-    static let chartH: CGFloat = 104
-    static let rowH: CGFloat = 28
+    static let chartH: CGFloat = 122
+    /// 温度线下方状况分段带高度
+    static let bandH: CGFloat = 24
+    static let rowH: CGFloat = 30
     static let timeH: CGFloat = 22
     static let spacing: CGFloat = 6
 
@@ -837,9 +957,14 @@ struct HourlyTableContent: View, Equatable {
                     .foregroundStyle(Color.white.opacity(0.85))
                     .lineLimit(1)
             }
+            .frame(width: HourlyTableLayout.colW - 4, height: HourlyTableLayout.headerH)
+            .background(selectedIndex == index
+                        ? Color.white.opacity(0.28) : Color.white.opacity(0.10),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.white.opacity(selectedIndex == index ? 0.55 : 0.16),
+                        lineWidth: 1))
             .frame(width: HourlyTableLayout.colW, height: HourlyTableLayout.headerH)
-            .background(selectedIndex == index ? Color.white.opacity(0.16) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -848,10 +973,12 @@ struct HourlyTableContent: View, Equatable {
     // MARK: Canvas 绘制
 
     private func chartPoint(_ i: Int, _ v: Double) -> CGPoint {
-        let h = HourlyTableLayout.chartH
+        // 绘图区在状况带上方
+        let plotH = HourlyTableLayout.chartH - HourlyTableLayout.bandH
         return CGPoint(
             x: CGFloat(i) * HourlyTableLayout.colW + HourlyTableLayout.colW / 2,
-            y: h - CGFloat((v - data.tempLo) / max(data.tempHi - data.tempLo, 0.1)) * (h - 34) - 12
+            y: plotH - CGFloat((v - data.tempLo) / max(data.tempHi - data.tempLo, 0.1))
+                * (plotH - 34) - 8
         )
     }
 
@@ -883,7 +1010,7 @@ struct HourlyTableContent: View, Equatable {
             if started {
                 fill.addLine(to: p)
             } else {
-                fill.move(to: CGPoint(x: p.x, y: chartH))
+                fill.move(to: CGPoint(x: p.x, y: chartH - HourlyTableLayout.bandH))
                 fill.addLine(to: p)
                 firstX = p.x
                 started = true
@@ -891,8 +1018,8 @@ struct HourlyTableContent: View, Equatable {
             lastX = p.x
         }
         if started {
-            fill.addLine(to: CGPoint(x: lastX, y: chartH))
-            fill.addLine(to: CGPoint(x: firstX, y: chartH))
+            fill.addLine(to: CGPoint(x: lastX, y: chartH - HourlyTableLayout.bandH))
+            fill.addLine(to: CGPoint(x: firstX, y: chartH - HourlyTableLayout.bandH))
             fill.closeSubpath()
             context.fill(fill, with: .linearGradient(
                 Gradient(colors: [green.opacity(0.35), green.opacity(0.02)]),
@@ -941,21 +1068,43 @@ struct HourlyTableContent: View, Equatable {
             context.draw(label, at: CGPoint(x: p.x, y: max(p.y - 14, 8)), anchor: .center)
         }
 
-        // 色块行
+        // 状况分段带：温度线下方按状况分段底色 + 状况文字对齐时段
+        let bandY = chartH - HourlyTableLayout.bandH + 2
+        for segment in data.conditionSegments {
+            let rect = CGRect(
+                x: CGFloat(segment.start) * HourlyTableLayout.colW + 2,
+                y: bandY,
+                width: CGFloat(segment.count) * HourlyTableLayout.colW - 4,
+                height: HourlyTableLayout.bandH - 4
+            )
+            context.fill(Path(roundedRect: rect, cornerRadius: 6),
+                         with: .color(segment.color.opacity(0.85)))
+            if segment.count >= 2 {
+                let text = Text(segment.condition)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.white)
+                context.draw(text, at: CGPoint(x: rect.midX, y: rect.midY),
+                             anchor: .center)
+            }
+        }
+
+        // 色块行：一格一格独立强色块
         var rowY = chartH + HourlyTableLayout.spacing
         for row in visibleRows {
             let cells = data.rows[row]
             for (i, cell) in cells.enumerated() {
                 let rect = CGRect(
-                    x: CGFloat(i) * HourlyTableLayout.colW + 3,
-                    y: rowY + 3,
-                    width: HourlyTableLayout.colW - 6,
-                    height: HourlyTableLayout.rowH - 6
+                    x: CGFloat(i) * HourlyTableLayout.colW + 2,
+                    y: rowY + 2,
+                    width: HourlyTableLayout.colW - 4,
+                    height: HourlyTableLayout.rowH - 4
                 )
-                context.fill(Path(roundedRect: rect, cornerRadius: 7),
-                             with: .color(cell.color.opacity(0.60)))
+                context.fill(Path(roundedRect: rect, cornerRadius: 8),
+                             with: .color(cell.color.opacity(0.95)))
+                context.stroke(Path(roundedRect: rect, cornerRadius: 8),
+                               with: .color(.white.opacity(0.22)), lineWidth: 1)
                 let text = Text(cell.text)
-                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .font(.caption.weight(.bold).monospacedDigit())
                     .foregroundStyle(Color.white)
                 context.draw(text, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
             }

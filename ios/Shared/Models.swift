@@ -69,6 +69,8 @@ struct HourlyWeather: Codable, Identifiable, Equatable {
     var humidity: Double?
     var windKmh: Double?
     var windGustKmh: Double?
+    /// 风向（来向角度，0=北风）
+    var windDirDegree: Double?
     var uvIndex: Double?
     var pressure: Double?
     var cloudCover: Double?
@@ -97,6 +99,8 @@ struct DailyWeather: Codable, Identifiable, Equatable {
     var conditionNight: String?
     var aqi: Double?
     var windMaxKmh: Double?
+    var windGustMaxKmh: Double?
+    var windDirDegree: Double?
     var sources: [SourceDaily]?
 
     var id: String { date }
