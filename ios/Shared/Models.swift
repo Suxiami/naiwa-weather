@@ -50,6 +50,8 @@ struct SourceCurrent: Codable, Identifiable, Equatable {
     var condition: String?
     var temp: Double?
     var rainProb: Double?
+    /// 站实况观测时间 epoch 秒（中央气象台），其余源为空
+    var observedAt: Double?
 
     var id: String { source }
 }

@@ -117,13 +117,27 @@ struct SourceCurrentRow: View {
     let source: SourceCurrent
     var isNight: Bool = false
 
+    static func observedText(_ epoch: Double) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: epoch))
+    }
+
     var body: some View {
         HStack(spacing: 10) {
-            Text(SourceLabel.displayName(source.source))
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(width: 118, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(SourceLabel.displayName(source.source))
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                // 站实况滞后约半小时以上，标观测时间不冒充当前
+                if let observedAt = source.observedAt {
+                    Text("\(Self.observedText(observedAt)) 观测")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 118, alignment: .leading)
             Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: isNight))
                 .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: isNight))
                 .frame(width: 24)

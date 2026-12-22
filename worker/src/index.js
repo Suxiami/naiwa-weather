@@ -1,5 +1,5 @@
 // 奶娃天气接口 Worker
-// 聚合 9 个数据源投票算共识: 和风 / 彩云 / 心知 / Open-Meteo 五模型
+// 聚合多数据源投票算共识: 和风 / 彩云 / 心知 / 中央气象台站实况 / Open-Meteo 五模型
 // (ECMWF、GFS、ICON、GRAPES 中国气象局、GSM 日本) / MET 挪威。
 // 每家一票不加权; 显示排序国内源整组在前。
 // 密钥全部走 Worker secret, 代码里没有任何凭据:
@@ -11,7 +11,7 @@
 // 缓存频率 (保守, 按各家免费额度): 彩云 1 小时, 其余 30 分钟。
 // 刷新失败时用 6 小时内旧缓存兜底, 失败后 15 分钟退避不重试。
 
-const TTL = { caiyun: 3600, qweather: 1800, seniverse: 1800, openmeteo: 1800, met: 1800, archive: 2592000 };
+const TTL = { caiyun: 3600, qweather: 1800, seniverse: 1800, openmeteo: 1800, met: 1800, nmc: 1800, amap: 3600, baidu: 3600, archive: 2592000 };
 const STALE_MAX = 6 * 3600;
 const FAIL_BACKOFF = 900;
 
@@ -29,7 +29,7 @@ CLOUDY:"阴",LIGHT_HAZE:"雾",MODERATE_HAZE:"雾",HEAVY_HAZE:"雾",LIGHT_RAIN:"�
 MODERATE_RAIN:"中雨",HEAVY_RAIN:"大雨",STORM_RAIN:"暴雨",FOG:"雾",LIGHT_SNOW:"小雪",
 MODERATE_SNOW:"中雪",HEAVY_SNOW:"大雪",STORM_SNOW:"暴雪",DUST:"浮尘",SAND:"沙尘",WIND:"大风"};
 const QW_NORM = {"晴间多云":"多云","少云":"晴"};
-const ORDER = {"和风":0,"彩云":1,"GRAPES":2,"心知":3,"ECMWF":4,"GFS":5,"ICON":6,"GSM":7,"MET":8};
+const ORDER = {"和风":0,"彩云":1,"GRAPES":2,"心知":3,"高德":3.6,"百度":3.7,"ECMWF":4,"GFS":5,"ICON":6,"GSM":7,"MET":8};
 const MODELS = [["ecmwf_ifs025","ECMWF"],["gfs_seamless","GFS"],["icon_seamless","ICON"],
                 ["cma_grapes_global","GRAPES"],["jma_seamless","GSM"]];
 
@@ -49,10 +49,30 @@ function vote(rows) {
   const total = Object.values(detail).reduce((a, b) => a + b, 0);
   return { condition: top, votes: total ? `${topN}/${total}` : null, voteDetail: detail };
 }
-const sortSources = (rows) => rows.sort((a, b) => (ORDER[a.source] ?? 99) - (ORDER[b.source] ?? 99));
+const orderOf = (name) => name && name.startsWith("中央气象台") ? 3.5 : (ORDER[name] ?? 99);
+const sortSources = (rows) => rows.sort((a, b) => orderOf(a.source) - orderOf(b.source));
+
+// 时效衰减: 数据越旧温度影响越小。半衰期 3 小时, 下限 0.1:
+// 30 分钟缓存约 0.89, 1 小时约 0.79, 旧缓存兜底 6 小时约 0.25。
+// 实现方式是向各源中位数收缩 (见 shrinkTemps), 状况投票不受影响。
+const freshFactor = (ageSec) =>
+  ageSec == null ? 1 : Math.max(0.1, Math.pow(0.5, ageSec / (3 * 3600)));
+function shrinkTemps(rows, getTemp, factorOf) {
+  const ref = median(rows.map(getTemp));
+  if (ref == null) return rows.map(getTemp);
+  return rows.map((r) => {
+    const t = getTemp(r);
+    return t == null ? null : ref + factorOf(r) * (t - ref);
+  });
+}
 
 // ---------- 缓存 (Cache API, 按源分开; 坐标取 2 位小数约 1km 粒度) ----------
 async function cachedJSON(source, key, fetchFn) {
+  return (await cachedJSONWithAge(source, key, fetchFn)).data;
+}
+
+// 同 cachedJSON, 额外返回数据年龄 (秒), 时效衰减用
+async function cachedJSONWithAge(source, key, fetchFn) {
   const ttl = TTL[source] || 1800;
   const cacheKey = new Request(`https://cache.naiwa-weather.internal/${source}/${encodeURIComponent(key)}`);
   const cache = caches.default;
@@ -62,9 +82,11 @@ async function cachedJSON(source, key, fetchFn) {
     if (hit) {
       const body = await hit.json();
       const age = Date.now() / 1000 - body.fetchedAt;
-      if (age < ttl) return body.data;
+      if (age < ttl) return { data: body.data, ageSec: age };
       if (age < Math.max(STALE_MAX, ttl)) stale = body;
-      if (body.failAt && Date.now() / 1000 - body.failAt < FAIL_BACKOFF && stale) return stale.data;
+      if (body.failAt && Date.now() / 1000 - body.failAt < FAIL_BACKOFF && stale) {
+        return { data: stale.data, ageSec: Date.now() / 1000 - stale.fetchedAt };
+      }
     }
   } catch (_) { /* 缓存不可用时直连 */ }
   try {
@@ -74,7 +96,7 @@ async function cachedJSON(source, key, fetchFn) {
         JSON.stringify({ fetchedAt: Date.now() / 1000, data }),
         { headers: { "Cache-Control": `public, max-age=${Math.max(STALE_MAX, ttl)}`, "Content-Type": "application/json" } }));
     } catch (_) {}
-    return data;
+    return { data, ageSec: 0 };
   } catch (e) {
     if (stale) {
       try {
@@ -82,7 +104,7 @@ async function cachedJSON(source, key, fetchFn) {
           JSON.stringify({ ...stale, failAt: Date.now() / 1000 }),
           { headers: { "Cache-Control": `public, max-age=${STALE_MAX}`, "Content-Type": "application/json" } }));
       } catch (_) {}
-      return stale.data;
+      return { data: stale.data, ageSec: Date.now() / 1000 - stale.fetchedAt };
     }
     throw e;
   }
@@ -127,17 +149,19 @@ async function qweather(env, path) {
 const hourEpoch = (ms) => Math.floor(ms / 3600000) * 3600;
 
 async function srcQweather(env, lat, lon, locKey) {
-  const [cur, hourly, daily, warning, minutely, air, indices] = await Promise.all([
-    cachedJSON("qweather", `current:${locKey}`, () => qweather(env, `/weather/v1/current/${lat}/${lon}?lang=zh`)),
-    cachedJSON("qweather", `hourly168:${locKey}`, () => qweather(env, `/weather/v1/hourly/${lat}/${lon}?hours=168&lang=zh&localTime=true`)),
-    cachedJSON("qweather", `daily8:${locKey}`, () => qweather(env, `/weather/v1/daily/${lat}/${lon}?days=8&lang=zh&localTime=true`)),
+  const [curW, hourlyW, dailyW, warning, minutely, air, indices] = await Promise.all([
+    cachedJSONWithAge("qweather", `current:${locKey}`, () => qweather(env, `/weather/v1/current/${lat}/${lon}?lang=zh`)),
+    cachedJSONWithAge("qweather", `hourly168:${locKey}`, () => qweather(env, `/weather/v1/hourly/${lat}/${lon}?hours=168&lang=zh&localTime=true`)),
+    cachedJSONWithAge("qweather", `daily8:${locKey}`, () => qweather(env, `/weather/v1/daily/${lat}/${lon}?days=8&lang=zh&localTime=true`)),
     cachedJSON("qweather", `warning:${locKey}`, () => qweather(env, `/weatheralert/v1/current/${lat}/${lon}?lang=zh&localTime=true`)).catch(() => null),
     cachedJSON("qweather", `minutely:${locKey}`, () => qweather(env, `/v7/minutely/5m?location=${lon},${lat}&lang=zh`)).catch(() => null),
     // 空气质量/生活指数各多一次调用, 30 分钟缓存; 每月约 2*48*30=2880 次, 远低于基础组 5 万免费额度
     cachedJSON("qweather", `air:${locKey}`, () => qweather(env, `/airquality/v1/current/${lat}/${lon}?lang=zh`)).catch(() => null),
     cachedJSON("qweather", `indices:${locKey}`, () => qweather(env, `/v7/indices/1d?type=0&location=${lon},${lat}&lang=zh`)).catch(() => null),
   ]);
-  const out = { hourly: new Map(), daily: new Map() };
+  const cur = curW.data, hourly = hourlyW.data, daily = dailyW.data;
+  const out = { hourly: new Map(), daily: new Map(),
+    ages: { current: curW.ageSec, hourly: hourlyW.ageSec, daily: dailyW.ageSec } };
   out.current = {
     source: "和风", condition: norm(cur.condition.text), temp: round1(cur.temperature.value),
     feelsLike: cur.feelsLike ? round1(cur.feelsLike.value) : null,
@@ -208,10 +232,11 @@ async function srcQweather(env, lat, lon, locKey) {
 }
 
 async function srcCaiyun(env, lat, lon, locKey) {
-  const d = await cachedJSON("caiyun", `weather168d8:${locKey}`, () =>
+  const w = await cachedJSONWithAge("caiyun", `weather168d8:${locKey}`, () =>
     fetchJSON(`https://api.caiyunapp.com/v2.6/${env.CAIYUN_TOKEN}/${lon},${lat}/weather.json?hourlysteps=168&dailysteps=8`));
-  const r = d.result;
-  const out = { hourly: new Map(), daily: new Map() };
+  const r = w.data.result;
+  const out = { hourly: new Map(), daily: new Map(),
+    ages: { current: w.ageSec, hourly: w.ageSec, daily: w.ageSec } };
   out.current = {
     source: "彩云", condition: SKY[r.realtime.skycon] || r.realtime.skycon,
     temp: round1(r.realtime.temperature),
@@ -257,11 +282,13 @@ async function srcCaiyun(env, lat, lon, locKey) {
 async function srcSeniverse(env, lat, lon, locKey) {
   const base = "https://api.seniverse.com/v3/weather";
   const q = `key=${env.SENIVERSE_KEY}&location=${lat}:${lon}&language=zh-Hans&unit=c`;
-  const [now, daily] = await Promise.all([
-    cachedJSON("seniverse", `now:${locKey}`, () => fetchJSON(`${base}/now.json?${q}`)),
-    cachedJSON("seniverse", `daily:${locKey}`, () => fetchJSON(`${base}/daily.json?${q}&start=0&days=3`)),
+  const [nowW, dailyW] = await Promise.all([
+    cachedJSONWithAge("seniverse", `now:${locKey}`, () => fetchJSON(`${base}/now.json?${q}`)),
+    cachedJSONWithAge("seniverse", `daily:${locKey}`, () => fetchJSON(`${base}/daily.json?${q}&start=0&days=3`)),
   ]);
-  const out = { hourly: new Map(), daily: new Map() };
+  const now = nowW.data, daily = dailyW.data;
+  const out = { hourly: new Map(), daily: new Map(),
+    ages: { current: nowW.ageSec, hourly: null, daily: dailyW.ageSec } };
   const n = now.results[0].now;
   out.current = {
     source: "心知", condition: norm(n.text), temp: round1(parseFloat(n.temperature)),
@@ -283,10 +310,12 @@ async function srcOpenMeteo(lat, lon, locKey) {
     `&hourly=weather_code,temperature_2m,precipitation_probability,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,pressure_msl,cloud_cover` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant` +
     `&timezone=auto&forecast_days=8&past_days=1&timeformat=unixtime&models=${models}`;
-  const d = await cachedJSON("openmeteo", `forecast8w:${locKey}`, () => fetchJSON(url));
+  const w = await cachedJSONWithAge("openmeteo", `forecast8w:${locKey}`, () => fetchJSON(url));
+  const d = w.data;
   const outs = {};
   for (const [m, name] of MODELS) {
-    const out = { hourly: new Map(), daily: new Map() };
+    const out = { hourly: new Map(), daily: new Map(),
+      ages: { current: w.ageSec, hourly: w.ageSec, daily: w.ageSec } };
     const h = d.hourly;
     h.time.forEach((t, i) => {
       const code = h[`weather_code_${m}`]?.[i];
@@ -325,10 +354,12 @@ async function srcOpenMeteo(lat, lon, locKey) {
 }
 
 async function srcMET(lat, lon, locKey, utcOffsetSeconds) {
-  const d = await cachedJSON("met", `compact:${locKey}`, () => fetchJSON(
+  const w = await cachedJSONWithAge("met", `compact:${locKey}`, () => fetchJSON(
     `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`,
     { "User-Agent": "naiwa-weather/1.0 suxiami@muse.ai" }));
-  const out = { hourly: new Map(), daily: new Map() };
+  const d = w.data;
+  const out = { hourly: new Map(), daily: new Map(),
+    ages: { current: w.ageSec, hourly: w.ageSec, daily: w.ageSec } };
   const offset = utcOffsetSeconds ?? 8 * 3600;
   const byDate = {};
   for (const t of d.properties.timeseries) {
@@ -365,6 +396,132 @@ async function srcMET(lat, lon, locKey, utcOffsetSeconds) {
       tmax: round1(Math.max(...b.temps)), tmin: round1(Math.min(...b.temps)), rainProb: null,
     });
   }
+  return out;
+}
+
+// 高德天气 (官方: 个人认证天气预报月配额 5000 次, 免费月配额自认证起 1 年;
+// 实况每小时更新多次/预报每天 3 次, 以 reporttime 为准)。无 AMAP_KEY 时跳过。
+// 1 小时缓存: 单地点约 720 次/月, 远低于 5000。逆地理编码拿 adcode 长缓存。
+async function srcAmap(env, lat, lon, locKey) {
+  const geo = await cachedJSON("archive", `amap-adcode:${locKey}`, () =>
+    fetchJSON(`https://restapi.amap.com/v3/geocode/regeo?location=${lon},${lat}&key=${env.AMAP_KEY}&extensions=base`));
+  const adcode = geo.regeocode?.addressComponent?.adcode;
+  if (!adcode) throw new Error("amap no adcode");
+  const [live, fc] = await Promise.all([
+    cachedJSON("amap", `live:${adcode}`, () =>
+      fetchJSON(`https://restapi.amap.com/v3/weather/weatherInfo?city=${adcode}&key=${env.AMAP_KEY}&extensions=base`)),
+    cachedJSON("amap", `fc:${adcode}`, () =>
+      fetchJSON(`https://restapi.amap.com/v3/weather/weatherInfo?city=${adcode}&key=${env.AMAP_KEY}&extensions=all`)),
+  ]);
+  if (live.status !== "1" || fc.status !== "1") throw new Error(`amap ${live.info || fc.info || "error"}`);
+  const out = { hourly: new Map(), daily: new Map() };
+  const l = live.lives?.[0];
+  if (l) out.current = {
+    source: "高德", condition: norm(l.weather), temp: round1(parseFloat(l.temperature)),
+    feelsLike: null, humidity: l.humidity != null ? parseInt(l.humidity) : null,
+    windKmh: null, rainProb: null,
+    observedAt: l.reporttime ? Math.floor(Date.parse(l.reporttime.replace(" ", "T") + "+08:00") / 1000) : null,
+  };
+  for (const c of fc.forecasts?.[0]?.casts || []) {
+    out.daily.set(c.date, {
+      source: "高德", condition: norm(c.dayweather),
+      conditionDay: norm(c.dayweather), conditionNight: norm(c.nightweather),
+      tmax: parseFloat(c.daytemp), tmin: parseFloat(c.nighttemp), rainProb: null,
+    });
+  }
+  return out;
+}
+
+// 百度地图天气 (官方文档: /weather/v1/ location 经纬度 wgs84, data_type=all
+// 含实况/逐日/逐小时; 个人开发者配额以控制台为准)。无 BAIDU_AK 时跳过, 1 小时缓存。
+async function srcBaidu(env, lat, lon, locKey) {
+  const d = await cachedJSON("baidu", `all:${locKey}`, () =>
+    fetchJSON(`https://api.map.baidu.com/weather/v1/?location=${lon},${lat}&data_type=all&ak=${env.BAIDU_AK}&coordtype=wgs84&output=json`));
+  if (d.status !== 0) throw new Error(`baidu ${d.message || d.status}`);
+  const r = d.result || {};
+  const out = { hourly: new Map(), daily: new Map() };
+  if (r.now) out.current = {
+    source: "百度", condition: norm(r.now.text), temp: round1(r.now.temp),
+    feelsLike: r.now.feels_like != null && r.now.feels_like !== 999999 ? round1(r.now.feels_like) : null,
+    humidity: r.now.rh != null && r.now.rh !== 999999 ? r.now.rh : null,
+    windKmh: null, rainProb: null, observedAt: null,
+  };
+  for (const h of r.forecast_hours || []) {
+    const t = hourEpoch(Date.parse((h.data_time || "").replace(" ", "T") + "+08:00"));
+    if (!isNaN(t)) out.hourly.set(t, {
+      source: "百度", condition: norm(h.text), temp: round1(h.temp_fc),
+      rainProb: h.pop != null ? Math.round(h.pop) : null,
+    });
+  }
+  for (const f of r.forecasts || []) {
+    if (!f.date) continue;
+    out.daily.set(f.date, {
+      source: "百度", condition: norm(f.text_day),
+      conditionDay: norm(f.text_day), conditionNight: norm(f.text_night),
+      tmax: f.high, tmin: f.low, rainProb: null,
+    });
+  }
+  return out;
+}
+
+// 中央气象台气象站实况 (nmc.cn 公开接口, 非官方开放 API):
+// GET /rest/weather?stationid=站码, real.publish_time 为观测时间,
+// 实际滞后约半小时以上, 按 publish_time 做时效衰减, 界面标注观测时间。
+// 站表: 福建地级市 + 龙岩各县 (站码取自 /rest/province/AFJ 省站表,
+// 坐标为县市中心近似), 扩展全国时按省站表补站码+坐标即可。
+// 保守缓存 30 分钟; 最近站超过 150km 或接口失败直接降级, 不影响其他源。
+const NMC_STATIONS = [
+  ["AVWuS", "龙岩", 25.08, 117.02], ["VDGUO", "长汀", 25.83, 116.36],
+  ["AFZJN", "连城", 25.71, 116.75], ["mszvd", "上杭", 25.05, 116.42],
+  ["eimDh", "武平", 25.09, 116.10], ["XmdVI", "永定", 24.72, 116.73],
+  ["LayTz", "漳平", 25.29, 117.42], ["gDCDS", "厦门", 24.48, 118.09],
+  ["SCyJf", "漳州", 24.51, 117.65], ["MGECZ", "泉州", 24.87, 118.68],
+  ["CZiRH", "三明", 26.26, 117.64], ["XbBQN", "莆田", 25.43, 119.01],
+  ["djeOy", "福州", 26.08, 119.30], ["CGyTI", "南平", 26.64, 118.18],
+  ["uKfig", "宁德", 26.67, 119.55],
+];
+function distKm(lat1, lon1, lat2, lon2) {
+  const r = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * r / 2) ** 2 +
+    Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+async function srcNMC(lat, lon) {
+  let best = null, bestKm = Infinity;
+  for (const st of NMC_STATIONS) {
+    const km = distKm(lat, lon, st[2], st[3]);
+    if (km < bestKm) { bestKm = km; best = st; }
+  }
+  if (!best || bestKm > 150) throw new Error("nmc no station nearby");
+  const [code, city] = best;
+  const d = await cachedJSON("nmc", `station:${code}`, () => fetchJSON(
+    `http://www.nmc.cn/rest/weather?stationid=${code}`,
+    { "User-Agent": "naiwa-weather/1.0 suxiami@muse.ai" }));
+  const real = d?.data?.real;
+  const w = real?.weather;
+  if (!real || !w || w.temperature == null || w.temperature >= 9999) {
+    throw new Error("nmc no real data");
+  }
+  const label = `中央气象台·${city}站`;
+  // publish_time 是北京时间 "2026-12-22 10:10", 转 epoch 算年龄衰减
+  const observedAt = real.publish_time
+    ? Math.floor(Date.parse(real.publish_time.replace(" ", "T") + "+08:00") / 1000) : null;
+  const ageSec = observedAt != null
+    ? Math.max(0, Date.now() / 1000 - observedAt) : null;
+  const clean = (v) => (v == null || v >= 9999) ? null : v;
+  const out = { hourly: new Map(), daily: new Map(),
+    ages: { current: ageSec, hourly: null, daily: null } };
+  out.current = {
+    source: label,
+    // 站实况状况常为 "-", 无状况时不参与状况投票, 只进温度
+    condition: (w.info && w.info !== "-" && w.info !== "9999") ? norm(w.info) : null,
+    temp: round1(w.temperature),
+    feelsLike: clean(w.feelst) != null ? round1(w.feelst) : null,
+    humidity: clean(w.humidity) != null ? Math.round(w.humidity) : null,
+    windKmh: clean(real.wind?.speed) != null ? Math.round(real.wind.speed * 3.6) : null,
+    rainProb: null,
+    observedAt,
+  };
   return out;
 }
 
@@ -411,22 +568,38 @@ async function buildWeather(env, lat, lon) {
   } catch (e) {
     status.push({ source: "MET", ok: false, error: String(e).slice(0, 80) });
   }
+  // 可选源: 配了 Key 才参与, 没配不报错也不占状态栏
+  for (const [key, name, fn] of [["AMAP_KEY", "高德", srcAmap], ["BAIDU_AK", "百度", srcBaidu]]) {
+    if (!env[key]) continue;
+    try {
+      perSource[name] = await fn(env, lat, lon, locKey);
+      status.push({ source: name, ok: true });
+    } catch (e) {
+      status.push({ source: name, ok: false, error: String(e).slice(0, 80) });
+    }
+  }
+  try {
+    const nmc = await srcNMC(lat, lon);
+    perSource[nmc.current.source] = nmc;
+    status.push({ source: nmc.current.source, ok: true });
+  } catch (e) {
+    status.push({ source: "中央气象台", ok: false, error: String(e).slice(0, 80) });
+  }
   sortSources(status);
 
   const sources = Object.values(perSource);
+  // 时效衰减系数: 按每源数据年龄 (缓存年龄/站观测年龄) 算
+  const factorOf = (kind) => (r) =>
+    freshFactor(perSource[r.source]?.ages?.[kind]);
   // 当前
   const curRows = sortSources(sources.map((s) => s.current).filter(Boolean));
   const curVote = vote(curRows);
-  // MET 实况温度常虚高（地形/格点偏差，可达 4°）：向国内三源
-  // （和风/彩云/心知）中位数收缩，只留 20% 偏差再进中位数，
-  // 状况投票和各源明细仍用原值。国内源全缺时不收缩。
-  const domesticMedian = median(curRows
-    .filter((r) => ["和风", "彩云", "心知"].includes(r.source))
-    .map((r) => r.temp));
-  const currentTemps = curRows.map((r) =>
-    r.source === "MET" && r.temp != null && domesticMedian != null
-      ? domesticMedian + 0.2 * (r.temp - domesticMedian)
-      : r.temp);
+  // 实况温度: 每源先按数据年龄时效衰减 (越旧越向中位数收缩,
+  // 中央气象台站按观测时间 publish_time 算年龄, 旧实况不冒充当前,
+  // 和更新的源冲突时新数据影响更大); MET 实况常虚高 (可达 4°)
+  // 额外只留 20% 偏差。状况投票和各源明细仍用原值。
+  const currentTemps = shrinkTemps(curRows, (r) => r.temp,
+    (r) => factorOf("current")(r) * (r.source === "MET" ? 0.2 : 1));
   const current = {
     condition: curVote.condition, votes: curVote.votes, voteDetail: curVote.voteDetail,
     temp: round1(median(currentTemps)),
@@ -435,7 +608,8 @@ async function buildWeather(env, lat, lon) {
       ? Math.round(median(curRows.map((r) => r.humidity))) : null,
     windKmh: median(curRows.map((r) => r.windKmh)) != null
       ? Math.round(median(curRows.map((r) => r.windKmh))) : null,
-    sources: curRows.map(({ source, condition, temp, rainProb }) => ({ source, condition, temp, rainProb })),
+    sources: curRows.map(({ source, condition, temp, rainProb, observedAt }) =>
+      ({ source, condition, temp, rainProb, observedAt: observedAt ?? null })),
   };
   // 逐小时: 当前整点起 168 小时 (7 天)。各源同一次请求改参数, 调用次数不变:
   // 和风 hours=168 (官方上限 240), 彩云 hourlysteps=168 (上限 360, 超套餐自动截断),
@@ -452,7 +626,7 @@ async function buildWeather(env, lat, lon) {
     const probs = rows.map((r) => r.rainProb).filter((x) => x != null);
     hourly.push({
       time: t, condition: v.condition, votes: v.votes, voteDetail: v.voteDetail,
-      temp: round1(median(temps)),
+      temp: round1(median(shrinkTemps(rows, (r) => r.temp, factorOf("hourly")))),
       tempRange: temps.length ? [round1(Math.min(...temps)), round1(Math.max(...temps))] : null,
       rainProb: probs.length ? Math.round(median(probs)) : null,
       rainProbMax: probs.length ? Math.max(...probs) : null,
@@ -482,8 +656,8 @@ async function buildWeather(env, lat, lon) {
     const probs = rows.map((r) => r.rainProb).filter((x) => x != null);
     daily.push({
       date, condition: v.condition, votes: v.votes, voteDetail: v.voteDetail,
-      tmax: round1(median(rows.map((r) => r.tmax))),
-      tmin: round1(median(rows.map((r) => r.tmin))),
+      tmax: round1(median(shrinkTemps(rows, (r) => r.tmax, factorOf("daily")))),
+      tmin: round1(median(shrinkTemps(rows, (r) => r.tmin, factorOf("daily")))),
       rainProb: probs.length ? Math.round(median(probs)) : null,
       sunrise: rows.find((r) => r.sunrise)?.sunrise || null,
       sunset: rows.find((r) => r.sunset)?.sunset || null,

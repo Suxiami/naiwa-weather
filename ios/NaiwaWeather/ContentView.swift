@@ -805,7 +805,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                Text("数据来源：和风天气、彩云天气、GRAPES 中国气象局、心知天气、ECMWF 欧洲、GFS 美国、ICON 德国、GSM 日本、MET 挪威")
+                Text("数据来源：和风天气、彩云天气、GRAPES 中国气象局、心知天气、中央气象台站实况、ECMWF 欧洲、GFS 美国、ICON 德国、GSM 日本、MET 挪威")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.7))
                     .padding(.top, 2)
