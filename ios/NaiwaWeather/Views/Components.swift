@@ -106,9 +106,6 @@ struct VoteDetailView: View {
                             .frame(width: 44, alignment: .trailing)
                     }
                 }
-                Text("每家一票，不加权。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -122,9 +119,11 @@ struct SourceCurrentRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(source.source)
+            Text(SourceLabel.displayName(source.source))
                 .font(.subheadline.weight(.medium))
-                .frame(width: 72, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 118, alignment: .leading)
             Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: isNight))
                 .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: isNight))
                 .frame(width: 24)
@@ -153,9 +152,11 @@ struct SourceDailyRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(source.source)
+            Text(SourceLabel.displayName(source.source))
                 .font(.subheadline.weight(.medium))
-                .frame(width: 72, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 118, alignment: .leading)
             Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: false))
                 .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: false))
                 .frame(width: 24)

@@ -329,3 +329,21 @@ enum WeatherFormat {
         return plain.date(from: value)
     }
 }
+
+/// 数据源简称 -> 带中文标注的显示名（接口只回简称，显示处统一换）
+enum SourceLabel {
+    static func displayName(_ short: String) -> String {
+        switch short {
+        case "和风": return "和风天气"
+        case "彩云": return "彩云天气"
+        case "GRAPES": return "GRAPES 中国气象局"
+        case "心知": return "心知天气"
+        case "ECMWF": return "ECMWF 欧洲"
+        case "GFS": return "GFS 美国"
+        case "ICON": return "ICON 德国"
+        case "GSM": return "GSM 日本"
+        case "MET": return "MET 挪威"
+        default: return short
+        }
+    }
+}

@@ -417,9 +417,19 @@ async function buildWeather(env, lat, lon) {
   // 当前
   const curRows = sortSources(sources.map((s) => s.current).filter(Boolean));
   const curVote = vote(curRows);
+  // MET 实况温度常虚高（地形/格点偏差，可达 4°）：向国内三源
+  // （和风/彩云/心知）中位数收缩，只留 20% 偏差再进中位数，
+  // 状况投票和各源明细仍用原值。国内源全缺时不收缩。
+  const domesticMedian = median(curRows
+    .filter((r) => ["和风", "彩云", "心知"].includes(r.source))
+    .map((r) => r.temp));
+  const currentTemps = curRows.map((r) =>
+    r.source === "MET" && r.temp != null && domesticMedian != null
+      ? domesticMedian + 0.2 * (r.temp - domesticMedian)
+      : r.temp);
   const current = {
     condition: curVote.condition, votes: curVote.votes, voteDetail: curVote.voteDetail,
-    temp: round1(median(curRows.map((r) => r.temp))),
+    temp: round1(median(currentTemps)),
     feelsLike: round1(median(curRows.map((r) => r.feelsLike))),
     humidity: median(curRows.map((r) => r.humidity)) != null
       ? Math.round(median(curRows.map((r) => r.humidity))) : null,
