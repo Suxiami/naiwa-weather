@@ -1,0 +1,154 @@
+import CoreLocation
+import Foundation
+
+final class LocationManager: NSObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private var continuation: CheckedContinuation<CLLocationCoordinate2D?, Never>?
+    private var timeoutTask: Task<Void, Never>?
+
+    private let lock = NSLock()
+
+    override init() {
+        super.init()
+        manager.delegate = self
+
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    var authorizationStatus: CLAuthorizationStatus {
+        manager.authorizationStatus
+    }
+
+    func requestLocationOnce(timeoutSeconds: Double = 8) async -> CLLocationCoordinate2D? {
+
+        guard continuation == nil else { return nil }
+
+        switch manager.authorizationStatus {
+        case .denied, .restricted:
+            return nil
+        case .notDetermined, .authorizedWhenInUse, .authorizedAlways:
+            break
+        @unknown default:
+            break
+        }
+
+        return await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            if manager.authorizationStatus == .notDetermined {
+                manager.requestWhenInUseAuthorization()
+
+            } else {
+                manager.requestLocation()
+            }
+            timeoutTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                self?.finish(with: nil)
+            }
+        }
+    }
+
+    func reverseGeocode(_ coordinate: CLLocationCoordinate2D) async -> PlaceName? {
+        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        let geocoder = CLGeocoder()
+        guard let placemarks = try? await geocoder.reverseGeocodeLocation(location),
+              let placemark = placemarks.first
+        else {
+            return nil
+        }
+        return PlaceName.from(placemark)
+    }
+
+    private func finish(with coordinate: CLLocationCoordinate2D?) {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        let task = timeoutTask
+        timeoutTask = nil
+        lock.unlock()
+        task?.cancel()
+        pending?.resume(returning: coordinate)
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard continuation != nil else { return }
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            manager.requestLocation()
+        case .denied, .restricted:
+            finish(with: nil)
+        case .notDetermined:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        finish(with: locations.last?.coordinate)
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        finish(with: nil)
+    }
+}
+
+struct PlaceName {
+    var short: String
+    var full: String
+
+    static func from(_ placemark: CLPlacemark) -> PlaceName? {
+        let province = clean(placemark.administrativeArea)
+        let city = clean(placemark.locality)
+
+        var district = clean(placemark.subLocality) ?? clean(placemark.subAdministrativeArea)
+        if let districtValue = district, districtValue == city || districtValue == province {
+            district = nil
+        }
+
+        let cityPart = (city != nil && city == province) ? nil : city
+
+        var fullParts: [String] = []
+        for part in [province, cityPart, district] {
+            if let part, !fullParts.contains(part) {
+                fullParts.append(part)
+            }
+        }
+        guard !fullParts.isEmpty else {
+            if let name = clean(placemark.name) {
+                return PlaceName(short: name, full: name)
+            }
+            return nil
+        }
+
+        var shortParts: [String] = []
+        if let city {
+            shortParts.append(stripSuffix(city))
+        } else if let province {
+            shortParts.append(stripSuffix(province))
+        }
+        if let district {
+            let stripped = stripSuffix(district)
+            if !shortParts.contains(stripped) {
+                shortParts.append(stripped)
+            }
+        }
+        let short = shortParts.joined()
+        return PlaceName(short: short.isEmpty ? fullParts.joined() : short,
+                         full: fullParts.joined())
+    }
+
+    private static func clean(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func stripSuffix(_ name: String) -> String {
+        let suffixes = ["特别行政区", "自治区", "自治州", "地区", "省", "市", "区", "县", "盟"]
+        for suffix in suffixes where name.hasSuffix(suffix) && name.count > suffix.count + 1 {
+            return String(name.dropLast(suffix.count))
+        }
+        return name
+    }
+}
