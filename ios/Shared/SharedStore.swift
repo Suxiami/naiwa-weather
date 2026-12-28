@@ -30,9 +30,8 @@ enum SharedStore {
     static let fallbackPlaceName = "龙岩新罗"
     static let fallbackPlaceDetail = "福建省龙岩市新罗区"
 
-    private static var defaults: UserDefaults {
+    private static let defaults: UserDefaults =
         UserDefaults(suiteName: appGroupID) ?? .standard
-    }
 
     static let defaultBaseURL = "https://weather.suxiami.top"
 
@@ -106,7 +105,9 @@ enum SharedStore {
     }
 
     static func saveCachedResponse(_ data: Data) {
-        defaults.set(data, forKey: Key.cachedResponseJSON)
+        if defaults.data(forKey: Key.cachedResponseJSON) != data {
+            defaults.set(data, forKey: Key.cachedResponseJSON)
+        }
         defaults.set(Date().timeIntervalSince1970, forKey: Key.cachedAt)
     }
 

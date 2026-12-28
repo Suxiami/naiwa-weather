@@ -189,6 +189,26 @@ enum AIError: LocalizedError {
 }
 
 enum AIService {
+    private static func networkMessage(_ error: Error) -> String {
+        guard let urlError = error as? URLError else { return "请求失败，稍后再试" }
+        switch urlError.code {
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
+            return "当前没网"
+        case .timedOut:
+            return "请求超时"
+        case .cannotFindHost, .dnsLookupFailed:
+            return "接口地址解析不了，检查一下地址"
+        case .cannotConnectToHost:
+            return "连不上服务器"
+        case .secureConnectionFailed, .serverCertificateUntrusted,
+             .serverCertificateHasBadDate, .serverCertificateNotYetValid,
+             .serverCertificateHasUnknownRoot:
+            return "HTTPS 证书有问题，检查一下地址"
+        default:
+            return "请求失败，稍后再试"
+        }
+    }
+
     private static func makeRequest(config: AIConfig, url: URL) -> URLRequest {
         var req = URLRequest(url: url)
         req.timeoutInterval = 60
@@ -273,7 +293,7 @@ enum AIService {
                 } catch is CancellationError {
                     continuation.finish()
                 } catch {
-                    continuation.finish(throwing: AIError.network(error.localizedDescription))
+                    continuation.finish(throwing: AIError.network(networkMessage(error)))
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -344,7 +364,7 @@ enum AIService {
         do {
             (data, response) = try await URLSession.shared.data(for: req)
         } catch {
-            throw AIError.network(error.localizedDescription)
+            throw AIError.network(networkMessage(error))
         }
         if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
             throw AIError.http(http.statusCode,

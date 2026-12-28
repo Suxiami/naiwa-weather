@@ -56,6 +56,16 @@ struct WeatherTimelineProvider: TimelineProvider {
                 isConfigured: false
             )
         }
+        if let cachedAt = SharedStore.cachedAt,
+           Date().timeIntervalSince(cachedAt) < 20 * 60,
+           let cached = SharedStore.cachedResponse() {
+            return WeatherEntry(
+                date: Date(),
+                response: cached,
+                placeName: placeName,
+                isConfigured: true
+            )
+        }
         do {
             let result = try await WeatherService.fetchFromSharedStore()
             SharedStore.saveCachedResponse(result.rawData)

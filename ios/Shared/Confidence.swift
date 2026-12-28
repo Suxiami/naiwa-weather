@@ -53,7 +53,7 @@ enum ConfidenceCalc {
     static func hourly(_ hour: HourlyWeather, index: Int) -> Confidence? {
         let temps: [Double] = (hour.sources ?? []).compactMap { $0.temp }
         let rains: [Double] = (hour.sources ?? []).compactMap { $0.rainProb }
-        let decay = 1.0 - min(Double(index) * 0.0025, 0.18)
+        let decay = 1.0 - min(Double(max(index, 0)) * 0.0025, 0.18)
         let note = index <= 1
             ? "临近时段，时效衰减很小。"
             : "预报时效约 \(index) 小时，越远越不确定，已做衰减。"
@@ -68,7 +68,7 @@ enum ConfidenceCalc {
         let rains: [Double] = sources.compactMap { $0.rainProb }
 
         let spread = averageSpread(tmaxes, tmins)
-        let decay = 1.0 - Double(index) * 0.04
+        let decay = max(1.0 - Double(max(index, 0)) * 0.04, 0.4)
         let note = index == 0
             ? "今天的预报，时效衰减最小。"
             : "提前 \(index) 天的预报，已做时效衰减。"
@@ -85,7 +85,7 @@ enum ConfidenceCalc {
                              tempSpreadOverride: Double? = nil) -> Confidence? {
         let detail = voteDetail ?? [:]
         let total = detail.values.reduce(0, +)
-        let top = detail.max { $0.value < $1.value }
+        let top = detail.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.first
         var conditionScore: Double?
         if total > 0, let top {
             conditionScore = Double(top.value) / Double(total)

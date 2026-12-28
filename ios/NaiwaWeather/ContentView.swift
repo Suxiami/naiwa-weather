@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var showCities = false
     @State private var selectedMetric: MetricKind?
     @State private var showCurrentDetail = false
+    @State private var selectedSource: SourceStatus?
 
     @State private var metricKinds: [MetricKind] = Self.loadMetricKinds()
     @State private var showMetricEditor = false
@@ -44,7 +45,7 @@ struct ContentView: View {
     var body: some View {
         mainContent
         .sheet(isPresented: $showSettings, onDismiss: { settingsVersion += 1 }) {
-            SettingsView {
+            SettingsView(viewModel: viewModel) {
                 Task { await viewModel.configurationDidChange() }
             }
         }
@@ -54,6 +55,11 @@ struct ContentView: View {
         .sheet(isPresented: $showCurrentDetail) {
             if let response = viewModel.response {
                 CurrentDetailView(response: response)
+            }
+        }
+        .sheet(item: $selectedSource) { status in
+            if let response = viewModel.response {
+                SourceDetailView(status: status, response: response)
             }
         }
         .sheet(item: $selectedHour) { hour in
@@ -869,22 +875,33 @@ struct ContentView: View {
                     ForEach(statuses) { status in
 
                         let note = trimmed(status.error)
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Circle()
-                                .fill(status.ok ? Color.green : Color.red)
-                                .frame(width: 9, height: 9)
-                            Text(SourceLabel.displayName(status.source))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.white)
-                                .layoutPriority(1)
-                            Spacer(minLength: 12)
+                        Button {
+                            Haptics.tap()
+                            selectedSource = status
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Circle()
+                                    .fill(status.ok ? Color.green : Color.red)
+                                    .frame(width: 9, height: 9)
+                                Text(SourceLabel.displayName(status.source))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.white)
+                                    .layoutPriority(1)
+                                Spacer(minLength: 12)
 
-                            Text(status.ok ? (note ?? "正常") : (note ?? "异常"))
-                                .font(.footnote)
-                                .foregroundStyle(.white.opacity(status.ok && note != nil ? 0.9 : 0.75))
-                                .multilineTextAlignment(.trailing)
-                                .fixedSize(horizontal: false, vertical: true)
+                                Text(status.ok ? (note ?? "正常") : (note ?? "异常"))
+                                    .font(.footnote)
+                                    .foregroundStyle(.white.opacity(status.ok && note != nil ? 0.9 : 0.75))
+                                    .multilineTextAlignment(.trailing)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white.opacity(0.5))
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(SourceLabel.displayName(status.source))详情")
                     }
                 }
                 Text("数据来源：和风天气、彩云天气、GRAPES 中国气象局、心知天气、福建气象（知天气）、中央气象台站实况、ECMWF 欧洲、GFS 美国、ICON 德国、GSM 日本、MET 挪威")
@@ -912,11 +929,18 @@ struct ContentView: View {
 
     private func summaryCard(response: WeatherResponse) -> some View {
         let clothing = WeatherInsights.clothing(response: response)
+        let summary = WeatherInsights.summary(response: response)
         return GlassCard(cornerRadius: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Label(WeatherInsights.summary(response: response), systemImage: "sparkles")
+                Label(summary, systemImage: "sparkles")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
+                if let keypoint = trimmed(response.forecastKeypoint),
+                   keypoint != summary {
+                    Label(keypoint, systemImage: "text.quote")
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
                 Divider().overlay(Color.white.opacity(0.18))
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "tshirt.fill").foregroundStyle(.yellow)

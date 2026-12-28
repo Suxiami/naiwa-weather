@@ -27,6 +27,28 @@ struct WeatherResponse: Codable, Equatable {
     var nearbyStations: [NearbyStation]? = nil
 
     var debug: DebugInfo? = nil
+
+    var astronomy: AstronomyInfo? = nil
+
+    var perceivedTip: String? = nil
+
+    var extremeText: String? = nil
+
+    var fjArea: FjAreaInfo? = nil
+}
+
+struct AstronomyInfo: Codable, Equatable {
+    var sunrise: String? = nil
+    var sunset: String? = nil
+    var moonrise: String? = nil
+    var moonset: String? = nil
+    var moonPhase: String? = nil
+    var moonIllumination: Double? = nil
+}
+
+struct FjAreaInfo: Codable, Equatable {
+    var name: String? = nil
+    var distanceKm: Double? = nil
 }
 
 struct NearbyStation: Codable, Identifiable, Equatable {
@@ -213,6 +235,8 @@ struct AirQuality: Codable, Equatable {
     var primaryPollutant: String?
     var advice: String?
     var pollutants: [Pollutant]?
+
+    var source: String? = nil
 }
 
 struct Pollutant: Codable, Identifiable, Equatable {
@@ -310,6 +334,17 @@ struct DebugInfo: Codable, Equatable {
     var generatedAt: String?
     var totalMs: Int?
     var entries: [DebugEntry]?
+    var quota: [QuotaInfo]? = nil
+}
+
+struct QuotaInfo: Codable, Equatable, Identifiable {
+    var key: String
+    var name: String
+    var used: Int
+    var limit: Int
+    var window: String? = nil
+    var note: String? = nil
+    var id: String { key }
 }
 
 struct DebugEntry: Codable, Identifiable, Equatable {

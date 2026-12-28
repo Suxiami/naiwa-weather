@@ -1,6 +1,7 @@
 import Combine
 import CoreLocation
 import Foundation
+import WidgetKit
 
 @MainActor
 final class WeatherViewModel: ObservableObject {
@@ -23,6 +24,8 @@ final class WeatherViewModel: ObservableObject {
     private(set) var currentLongitude = SharedStore.fallbackLongitude
     private var lastFetchAt: Date?
     private var refreshQueued = false
+    private var queuedRefreshSource: String?
+    private var pendingGeocode: Task<PlaceName?, Never>?
 
     private var staleInterval: TimeInterval { TimeInterval(SharedStore.refreshMinutes * 60) }
 
@@ -37,10 +40,11 @@ final class WeatherViewModel: ObservableObject {
             placeName = SharedStore.lastPlaceName ?? SharedStore.fallbackPlaceName
             placeDetail = SharedStore.lastPlaceDetail ?? SharedStore.fallbackPlaceDetail
         }
-
-        response = SharedStore.cachedResponse()
-        if response != nil {
-            lastFetchAt = SharedStore.cachedAt
+        if selectedCity == nil {
+            response = SharedStore.cachedResponse()
+            if response != nil {
+                lastFetchAt = SharedStore.cachedAt
+            }
         }
     }
 
@@ -101,7 +105,7 @@ final class WeatherViewModel: ObservableObject {
         }
     }
 
-    func refresh(force: Bool) async {
+    func refresh(force: Bool, refreshSource: String? = nil) async {
         guard SharedStore.isConfigured else {
             isConfigured = false
             return
@@ -109,7 +113,7 @@ final class WeatherViewModel: ObservableObject {
         isConfigured = true
         guard !isLoading else {
 
-            if force { refreshQueued = true }
+            if force { refreshQueued = true; queuedRefreshSource = refreshSource }
             return
         }
         if !force, let lastFetchAt,
@@ -119,11 +123,14 @@ final class WeatherViewModel: ObservableObject {
         }
 
         isLoading = true
+        let cityIDAtStart = selectedCity?.id
         defer {
             isLoading = false
             if refreshQueued {
                 refreshQueued = false
-                Task { await refresh(force: true) }
+                let source = queuedRefreshSource
+                queuedRefreshSource = nil
+                Task { await refresh(force: true, refreshSource: source) }
             }
         }
 
@@ -139,20 +146,16 @@ final class WeatherViewModel: ObservableObject {
             placeDetail = city.detail
             note = nil
         } else if let coordinate = await locationManager.requestLocationOnce() {
-
             latitude = coordinate.latitude
             longitude = coordinate.longitude
             note = nil
-            if let name = await locationManager.reverseGeocode(coordinate) {
-                placeName = name.short
-                placeDetail = name.full
-            }
             SharedStore.saveLastLocation(
                 latitude: latitude,
                 longitude: longitude,
                 placeName: placeName,
                 placeDetail: placeDetail
             )
+            pendingGeocode = Task { await locationManager.reverseGeocode(coordinate) }
         } else if let lastLat = SharedStore.lastLatitude,
                   let lastLon = SharedStore.lastLongitude {
             latitude = lastLat
@@ -180,19 +183,44 @@ final class WeatherViewModel: ObservableObject {
                 baseURL: SharedStore.baseURL,
                 token: SharedStore.token,
                 latitude: latitude,
-                longitude: longitude
+                longitude: longitude,
+                refreshSource: refreshSource
             )
+            guard selectedCity?.id == cityIDAtStart else {
+                pendingGeocode?.cancel()
+                pendingGeocode = nil
+                return
+            }
             response = result.response
             errorMessage = nil
             lastFetchAt = Date()
-
             if selectedCity == nil {
                 SharedStore.saveCachedResponse(result.rawData)
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            if let geocodeTask = pendingGeocode {
+                pendingGeocode = nil
+                Task { [weak self] in
+                    guard let name = await geocodeTask.value, let self,
+                          self.selectedCity == nil,
+                          abs(self.currentLatitude - latitude) < 0.00001,
+                          abs(self.currentLongitude - longitude) < 0.00001 else { return }
+                    self.placeName = name.short
+                    self.placeDetail = name.full
+                    SharedStore.saveLastLocation(
+                        latitude: latitude,
+                        longitude: longitude,
+                        placeName: name.short,
+                        placeDetail: name.full
+                    )
+                }
             }
         } catch {
+            pendingGeocode?.cancel()
+            pendingGeocode = nil
+            guard selectedCity?.id == cityIDAtStart else { return }
             errorMessage = error.localizedDescription
-
-            if response == nil {
+            if response == nil, selectedCity == nil {
                 response = SharedStore.cachedResponse()
             }
         }

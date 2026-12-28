@@ -5,6 +5,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var continuation: CheckedContinuation<CLLocationCoordinate2D?, Never>?
     private var timeoutTask: Task<Void, Never>?
+    private var geocodeCache: (key: String, name: PlaceName)?
 
     private let lock = NSLock()
 
@@ -32,6 +33,14 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
             break
         }
 
+        if manager.authorizationStatus == .authorizedWhenInUse
+            || manager.authorizationStatus == .authorizedAlways,
+           let cached = manager.location,
+           cached.horizontalAccuracy >= 0, cached.horizontalAccuracy <= 500,
+           Date().timeIntervalSince(cached.timestamp) < 300 {
+            return cached.coordinate
+        }
+
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
             if manager.authorizationStatus == .notDetermined {
@@ -49,14 +58,20 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     }
 
     func reverseGeocode(_ coordinate: CLLocationCoordinate2D) async -> PlaceName? {
+        let key = "\(String(format: "%.3f", coordinate.latitude)),\(String(format: "%.3f", coordinate.longitude))"
+        if let geocodeCache, geocodeCache.key == key {
+            return geocodeCache.name
+        }
         let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         let geocoder = CLGeocoder()
         guard let placemarks = try? await geocoder.reverseGeocodeLocation(location),
-              let placemark = placemarks.first
+              let placemark = placemarks.first,
+              let name = PlaceName.from(placemark)
         else {
             return nil
         }
-        return PlaceName.from(placemark)
+        geocodeCache = (key, name)
+        return name
     }
 
     private func finish(with coordinate: CLLocationCoordinate2D?) {

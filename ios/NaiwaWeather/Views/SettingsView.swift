@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct SettingsView: View {
+    @ObservedObject var viewModel: WeatherViewModel
 
     var onSaved: () -> Void = {}
 
@@ -106,7 +107,7 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink {
-                        DebugLogView()
+                        DebugLogView(viewModel: viewModel)
                     } label: {
                         Label("日志", systemImage: "list.bullet.rectangle")
                     }
@@ -598,9 +599,22 @@ struct AIUsageView: View {
 }
 
 struct DebugLogView: View {
+    @ObservedObject var viewModel: WeatherViewModel
     @State private var copied = false
+    @State private var isRefreshing = false
+    @State private var refreshingSource: String?
+    @State private var coolingSources: Set<String> = []
 
-    private var debug: DebugInfo? { SharedStore.cachedResponse()?.debug }
+    private func refreshKey(for source: String) -> String? {
+        ["和风": "qweather", "彩云": "caiyun", "心知": "seniverse",
+         "模型": "openmeteo", "MET": "met", "福建气象": "fjqx",
+         "中央气象台": "nmc"][source]
+    }
+
+    private var debug: DebugInfo? {
+        if let response = viewModel.response { return response.debug }
+        return SharedStore.cachedResponse()?.debug
+    }
     private var entries: [DebugEntry] { debug?.entries ?? [] }
     private var sources: [String] {
         var seen: [String] = []
@@ -610,13 +624,35 @@ struct DebugLogView: View {
 
     var body: some View {
         List {
-            if entries.isEmpty {
-                Section {
-                    Text("暂无日志。回主页刷新一次天气后再来看（后端需为 debug 版）。")
-                        .foregroundStyle(.secondary)
+            Section {
+                Button {
+                    Task { await refresh(source: "all") }
+                } label: {
+                    HStack {
+                        Label(isRefreshing || viewModel.isLoading
+                              ? "正在拉取" : "全部重新拉取",
+                              systemImage: "arrow.clockwise")
+                        Spacer()
+                        if isRefreshing || viewModel.isLoading {
+                            ProgressView()
+                        }
+                    }
                 }
-            } else {
-                Section {
+                .disabled(isRefreshing || viewModel.isLoading
+                          || coolingSources.contains("all")
+                          || !viewModel.isConfigured)
+
+                if !viewModel.isConfigured {
+                    Text("还没填写接口地址和访问令牌，先回设置保存。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else if let errorMessage = viewModel.errorMessage {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+
+                if !entries.isEmpty {
                     HStack {
                         Text("总耗时")
                         Spacer()
@@ -641,11 +677,54 @@ struct DebugLogView: View {
                         Label("分享导出", systemImage: "square.and.arrow.up")
                     }
                 }
+            } footer: {
+                Text("单独拉取只绕过该源缓存，其他源走缓存；全部重新拉取绕过全部源缓存。每源 60 秒内只能强制拉取一次，防连点刷额度。")
+            }
+
+            Section {
+                ForEach(quotaRows) { row in
+                    QuotaRowView(row: row)
+                }
+            } header: {
+                Label("额度预警", systemImage: "gauge.with.dots.needle.33percent")
+                    .textCase(nil)
+            } footer: {
+                Text(debug?.quota?.isEmpty == false ? "云端真实记数：后端每次真上游调用记一笔，缓存命中不算，自记数启用起累计。绿低于 70%，橙 70% 起降频（拉长缓存、少手动强刷），红 90% 起只用缓存。彩云按官网免费 1000 次/天保守算（本账号控制台记录 10000 次/天）；心知免费版确切额度以控制台为准，按 400 次/小时旧口径估。" : "按缓存锁后上限估算（整月每 30 分钟都刷新才达到），不是各家控制台实际用量。绿低于 70%，橙 70% 起降频（拉长缓存、少手动强刷），红 90% 起只用缓存。彩云按官网免费 1000 次/天保守算（本账号控制台记录 10000 次/天）；心知免费版确切额度以控制台为准，按 400 次/小时旧口径估。")
+            }
+
+            if entries.isEmpty {
+                Section {
+                    Text("暂无日志。点上方重新拉取，或回主页刷新一次天气后再来看（后端需为 debug 版）。")
+                        .foregroundStyle(.secondary)
+                }
+            } else {
                 ForEach(sources, id: \.self) { source in
-                    Section(source) {
+                    Section {
                         ForEach(Array(entries.filter { $0.source == source }.enumerated()),
                                 id: \.offset) { pair in
                             DebugRowView(entry: pair.element)
+                        }
+                    } header: {
+                        HStack {
+                            Text(source)
+                            Spacer()
+                            if let key = refreshKey(for: source) {
+                                Button {
+                                    Task { await refresh(source: key) }
+                                } label: {
+                                    if refreshingSource == key {
+                                        ProgressView().controlSize(.small)
+                                    } else {
+                                        Label("单独拉取", systemImage: "arrow.clockwise")
+                                            .font(.footnote)
+                                    }
+                                }
+                                .disabled(isRefreshing || viewModel.isLoading
+                                          || coolingSources.contains(key)
+                                          || coolingSources.contains("all")
+                                          || !viewModel.isConfigured)
+                                .textCase(nil)
+                            }
                         }
                     }
                 }
@@ -653,11 +732,56 @@ struct DebugLogView: View {
         }
         .navigationTitle("日志")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: debug?.generatedAt) { _, _ in copied = false }
+    }
+
+    private func refresh(source: String) async {
+        guard !isRefreshing, !viewModel.isLoading,
+              !coolingSources.contains(source),
+              viewModel.isConfigured else { return }
+        isRefreshing = true
+        refreshingSource = source
+        coolingSources.insert(source)
+        Task {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            coolingSources.remove(source)
+        }
+        copied = false
+        defer { isRefreshing = false; refreshingSource = nil }
+        Haptics.tap()
+        await viewModel.refresh(force: true, refreshSource: source)
+        if viewModel.isConfigured, viewModel.errorMessage == nil {
+            Haptics.success()
+        }
+    }
+
+    private var quotaRows: [QuotaRow] {
+        if let quota = debug?.quota, !quota.isEmpty {
+            return quota.map {
+                QuotaRow(name: $0.name, used: $0.used, limit: $0.limit,
+                         note: ($0.note ?? "") + ($0.window.map { " · 窗口 \($0)" } ?? ""))
+            }
+        }
+        return [
+            QuotaRow(name: "和风", used: 11 * 48 * 31, limit: 50_000,
+                     note: "次/月免费线，缺路重试上限约 32736"),
+            QuotaRow(name: "彩云", used: 48, limit: 1_000,
+                     note: "次/天，官网免费口径保守算"),
+            QuotaRow(name: "心知", used: 4, limit: 400,
+                     note: "次/小时，免费版以控制台为准"),
+            QuotaRow(name: "福建中继", used: 24 * 48 * 31, limit: 3_000_000,
+                     note: "次/月，EdgeOne 免费函数执行量"),
+            QuotaRow(name: "后端 Worker", used: 100, limit: 100_000,
+                     note: "次/天，按每天打开 100 次估"),
+        ]
     }
 
     private var exportText: String {
         var lines = ["W debug 日志",
                      "生成: \(debug?.generatedAt ?? "-")  总耗时: \(debug?.totalMs.map(String.init) ?? "-") ms"]
+        for row in quotaRows {
+            lines.append("[额度] \(row.name) \(debug?.quota?.isEmpty == false ? "云端记数" : "估算上限") \(row.used)/\(row.limit)（\(row.percentText)）\(row.note)")
+        }
         for e in entries {
             var line = "[\(e.source)] \(e.label) \(e.status)"
             if let h = e.httpStatus { line += " HTTP \(h)" }
@@ -670,6 +794,59 @@ struct DebugLogView: View {
             }
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+private struct QuotaRow: Identifiable {
+    let name: String
+    let used: Int
+    let limit: Int
+    let note: String
+    var id: String { name }
+    var ratio: Double { limit > 0 ? Double(used) / Double(limit) : 0 }
+    var percentText: String {
+        ratio < 0.01 ? "<1%" : "\(Int((ratio * 100).rounded()))%"
+    }
+    var color: Color {
+        if ratio >= 0.9 { return .red }
+        if ratio >= 0.7 { return .orange }
+        return .green
+    }
+    var levelText: String {
+        if ratio >= 0.9 { return "预警" }
+        if ratio >= 0.7 { return "降频" }
+        return "安全"
+    }
+}
+
+private struct QuotaRowView: View {
+    let row: QuotaRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Circle().fill(row.color).frame(width: 8, height: 8)
+                Text(row.name).font(.subheadline.weight(.medium))
+                Spacer()
+                Text("\(row.used)/\(row.limit)")
+                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                Text(row.percentText)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(row.color)
+                    .monospacedDigit()
+                Text(row.levelText)
+                    .font(.footnote).foregroundStyle(row.color)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.18))
+                    Capsule().fill(row.color)
+                        .frame(width: max(4, geo.size.width * min(row.ratio, 1)))
+                }
+            }
+            .frame(height: 5)
+            Text(row.note).font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 }
 

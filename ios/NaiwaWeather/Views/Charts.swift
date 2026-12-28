@@ -116,7 +116,7 @@ private struct HourlyChartBase: View, Equatable {
 
         for (i, pt) in pts.enumerated() {
             guard let prob = pt.rainProb, prob > 0 else { continue }
-            let bh = CGFloat(prob / 100) * (h - 40)
+            let bh = CGFloat(min(max(prob, 0), 100) / 100) * (h - 40)
             let rect = CGRect(x: Self.insetX + CGFloat(i) * stepX - max(stepX * 0.55, 3) / 2,
                               y: h - bh, width: max(stepX * 0.55, 3), height: bh)
             context.fill(Path(roundedRect: rect, cornerRadius: 2),
@@ -179,7 +179,7 @@ struct MinutelyChartView: View {
         VStack(spacing: 6) {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(points) { pt in
-                    let v = pt.precip ?? 0
+                    let v = max(pt.precip ?? 0, 0)
                     RoundedRectangle(cornerRadius: 2)
                         .fill(v > 0 ? Color(red: 0.45, green: 0.78, blue: 1.0) : Color.white.opacity(0.18))
                         .frame(height: max(CGFloat(v / maxV) * 56, 3))
@@ -222,7 +222,7 @@ struct AirQualityHourlyView: View {
             }
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(pts) { pt in
-                    let v = pt.aqi ?? 0
+                    let v = max(pt.aqi ?? 0, 0)
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Self.color(aqi: v).opacity(0.85))
                         .frame(height: max(CGFloat(v / maxV) * 48, 3))
@@ -358,11 +358,13 @@ struct WindCompassView: View {
                         .offset(y: -34)
                         .rotationEffect(.degrees(Double(i) * 45))
                 }
-                Image(systemName: "location.north.fill")
-                    .font(.title3)
-                    .foregroundStyle(.cyan)
-                    .rotationEffect(.degrees((degree ?? 0) + 180))
-                    .animation(.spring(response: 0.8, dampingFraction: 0.7), value: degree)
+                if let degree, degree.isFinite {
+                    Image(systemName: "location.north.fill")
+                        .font(.title3)
+                        .foregroundStyle(.cyan)
+                        .rotationEffect(.degrees(degree + 180))
+                        .animation(.spring(response: 0.8, dampingFraction: 0.7), value: degree)
+                }
                 Circle().fill(.white).frame(width: 6, height: 6)
             }
             .frame(width: 92, height: 92)
@@ -370,7 +372,7 @@ struct WindCompassView: View {
                 Text(WeatherFormat.windDirectionName(degree: degree))
                     .font(.title3.weight(.semibold)).foregroundStyle(.white)
                 if let scale {
-                    Text("\(Int(scale)) 级风").font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                    Text("\(Int(scale.rounded())) 级风").font(.subheadline).foregroundStyle(.white.opacity(0.85))
                 }
                 if let gustKmh {
                     Text("阵风 \(WeatherFormat.wind(gustKmh))").font(.subheadline).foregroundStyle(.white.opacity(0.85))
@@ -388,7 +390,7 @@ struct AQIGaugeView: View {
         ZStack {
             Circle().stroke(Color.white.opacity(0.2), lineWidth: 9)
             Circle()
-                .trim(from: 0, to: min(aqi / 300, 1))
+                .trim(from: 0, to: min(max(aqi / 300, 0), 1))
                 .stroke(color, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.spring(response: 0.9, dampingFraction: 0.8), value: aqi)

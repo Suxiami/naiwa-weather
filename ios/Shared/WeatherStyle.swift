@@ -215,17 +215,17 @@ enum WeatherFormat {
     }
 
     static func temp(_ value: Double?) -> String {
-        guard let value else { return "--°" }
+        guard let value, value.isFinite else { return "--°" }
         return "\(Int(converted(value).rounded()))°"
     }
 
     static func tempValue(_ value: Double?) -> String {
-        guard let value else { return "--" }
+        guard let value, value.isFinite else { return "--" }
         return "\(Int(converted(value).rounded()))"
     }
 
     static func wind(_ kmh: Double?) -> String {
-        guard let kmh else { return "--" }
+        guard let kmh, kmh.isFinite, kmh >= 0 else { return "--" }
         if SharedStore.useMph {
             return "\(Int((kmh * 0.621371).rounded())) mph"
         }
@@ -233,24 +233,24 @@ enum WeatherFormat {
     }
 
     static func windDirectionName(degree: Double?) -> String {
-        guard let degree else { return "--" }
+        guard let degree, degree.isFinite else { return "--" }
         let names = ["北风", "东北风", "东风", "东南风", "南风", "西南风", "西风", "西北风"]
         let idx = Int(((degree.truncatingRemainder(dividingBy: 360) + 360 + 22.5) / 45)) % 8
         return names[idx]
     }
 
     static func percent(_ value: Double?) -> String {
-        guard let value else { return "--" }
-        return "\(Int(value.rounded()))%"
+        guard let value, value.isFinite else { return "--" }
+        return "\(Int(min(max(value, 0), 100).rounded()))%"
     }
 
     static func precipMm(_ value: Double?) -> String {
-        guard let value else { return "--" }
+        guard let value, value.isFinite, value >= 0 else { return "--" }
         return String(format: "%.1f mm", value)
     }
 
     static func visibilityKm(_ value: Double?) -> String {
-        guard let value else { return "--" }
+        guard let value, value.isFinite, value >= 0 else { return "--" }
         if value < 10 {
             return String(format: "%.1f km", value)
         }
@@ -298,22 +298,28 @@ enum WeatherFormat {
 
     static func timeLabel(iso8601: String?, utcOffsetSeconds: Int?) -> String? {
         guard let date = parseISO8601(iso8601) else { return nil }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        if let utcOffsetSeconds, let timeZone = TimeZone(secondsFromGMT: utcOffsetSeconds) {
-            formatter.timeZone = timeZone
-        }
-        return formatter.string(from: date)
+        let offset = utcOffsetSeconds ?? TimeZone.current.secondsFromGMT(for: date)
+        let seconds = Int(date.timeIntervalSince1970) + offset
+        let daySeconds = ((seconds % 86400) + 86400) % 86400
+        return String(format: "%02d:%02d", daySeconds / 3600, (daySeconds % 3600) / 60)
     }
+
+    private static let isoFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let isoPlain: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
 
     static func parseISO8601(_ value: String?) -> Date? {
         guard let value else { return nil }
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = withFraction.date(from: value) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        return plain.date(from: value)
+        if let date = isoFractional.date(from: value) { return date }
+        return isoPlain.date(from: value)
     }
 }
 

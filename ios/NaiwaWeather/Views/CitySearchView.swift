@@ -8,6 +8,7 @@ struct CitySearchView: View {
     @State private var results: [SavedCity] = []
     @State private var searching = false
     @State private var message: String?
+    @State private var searchGeneration = 0
 
     var body: some View {
         NavigationStack {
@@ -90,6 +91,14 @@ struct CitySearchView: View {
                 }
             }
             .onSubmit(of: .search) { Task { await search() } }
+            .onChange(of: query) { _, newValue in
+                if newValue.trimmingCharacters(in: .whitespaces).isEmpty {
+                    searchGeneration += 1
+                    results = []
+                    message = nil
+                    searching = false
+                }
+            }
             .toolbar {
                 if viewModel.savedCities.count > 1 {
                     ToolbarItem(placement: .topBarLeading) {
@@ -142,11 +151,14 @@ struct CitySearchView: View {
     private func search() async {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
+        searchGeneration += 1
+        let generation = searchGeneration
         searching = true
         message = nil
-        defer { searching = false }
+        defer { if generation == searchGeneration { searching = false } }
         do {
             let placemarks = try await CLGeocoder().geocodeAddressString(q)
+            guard generation == searchGeneration else { return }
             var seen = Set<String>()
             results = placemarks.compactMap { pm in
                 guard let loc = pm.location else { return nil }
@@ -168,7 +180,21 @@ struct CitySearchView: View {
             }
             if results.isEmpty { message = "没搜到，换个写法试试（拼音/英文也可以）" }
         } catch {
-            message = "搜索失败：\(error.localizedDescription)"
+            guard generation == searchGeneration else { return }
+            if let geocodeError = error as? CLError {
+                switch geocodeError.code {
+                case .geocodeFoundNoResult:
+                    message = "没搜到，换个写法试试（拼音/英文也可以）"
+                case .network:
+                    message = "当前没网，联网后再搜。"
+                case .denied:
+                    message = "定位权限没开，搜索用不了。"
+                default:
+                    message = "搜索失败，稍后再试。"
+                }
+            } else {
+                message = "搜索失败，稍后再试。"
+            }
         }
     }
 }

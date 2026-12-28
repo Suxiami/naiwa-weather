@@ -685,12 +685,14 @@ struct SunMoonCard: View {
 
 struct NearbyStationsCard: View {
     let stations: [NearbyStation]
+    @State private var selected: NearbyStation?
 
     var body: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 CardTitle(text: "附近气象站", systemImage: "antenna.radiowaves.left.and.right")
                 ForEach(stations) { station in
+                    Button { selected = station } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(station.name)
@@ -700,23 +702,34 @@ struct NearbyStationsCard: View {
                                 .font(.caption2)
                                 .foregroundStyle(Color.white.opacity(0.65))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
-                        .frame(width: 150, alignment: .leading)
-                        Text(station.condition ?? "--")
-                            .font(.subheadline)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .frame(width: 56, alignment: .leading)
-                            .layoutPriority(1)
-                        Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if let condition = station.condition, !condition.isEmpty {
+                            Text(condition)
+                                .font(.subheadline)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .frame(width: 48, alignment: .leading)
+                                .layoutPriority(1)
+                        }
                         Text(WeatherFormat.temp(station.temp))
                             .font(.subheadline.monospacedDigit())
-                            .frame(width: 52, alignment: .trailing)
+                            .frame(width: 46, alignment: .trailing)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.white.opacity(0.45))
                     }
+                    .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheet(item: $selected) { station in
+            StationDetailView(station: station)
         }
     }
 
@@ -735,6 +748,82 @@ struct NearbyStationsCard: View {
             parts.append("湿度 \(Int(humidity.rounded()))%")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+struct StationDetailView: View {
+    let station: NearbyStation
+    @Environment(\.dismiss) private var dismiss
+
+    private var rows: [(String, String)] {
+        var result: [(String, String)] = []
+        if let v = station.temp { result.append(("温度", WeatherFormat.temp(v))) }
+        if let v = station.condition, !v.isEmpty { result.append(("天气状况", v)) }
+        if let v = station.humidity { result.append(("湿度", WeatherFormat.percent(v))) }
+        if let v = station.dewPoint { result.append(("露点", WeatherFormat.temp(v))) }
+        if let v = station.windKmh { result.append(("风速", WeatherFormat.wind(v))) }
+        if let v = station.gustKmh { result.append(("极大风速", WeatherFormat.wind(v))) }
+        if let v = station.distanceKm {
+            result.append(("距离", String(format: "%.1f km", v)))
+        }
+        if let v = station.observedAt {
+            let f = DateFormatter()
+            f.dateFormat = "HH:mm"
+            result.append(("观测时间", f.string(from: Date(timeIntervalSince1970: v))))
+        }
+        if let v = station.source { result.append(("来源", v)) }
+        if let lat = station.lat, let lon = station.lon {
+            result.append(("坐标", String(format: "%.4f, %.4f", lat, lon)))
+        }
+        return result
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Image(systemName: WeatherStyle.symbolName(
+                            condition: station.condition, isNight: false))
+                            .font(.title)
+                            .foregroundStyle(WeatherStyle.symbolColor(
+                                condition: station.condition, isNight: false))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(station.name)
+                                .font(.title3.weight(.semibold))
+                            Text(headline)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                Section("详细数据") {
+                    ForEach(rows, id: \.0) { row in
+                        LabeledContent(row.0, value: row.1)
+                    }
+                }
+            }
+            .navigationTitle("气象站详情")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var headline: String {
+        var parts: [String] = []
+        if let condition = station.condition, !condition.isEmpty {
+            parts.append(condition)
+        }
+        if station.temp != nil { parts.append(WeatherFormat.temp(station.temp)) }
+        if let source = station.source { parts.append(source) }
+        return parts.isEmpty ? "暂无实况数据" : parts.joined(separator: " · ")
     }
 }
 
@@ -923,7 +1012,8 @@ struct HistoryChartView: View {
         Text(WeatherFormat.temp(point.mean))
             .font(.caption2.weight(.semibold).monospacedDigit())
             .foregroundStyle(Color.white)
-            .position(x: min(max(x, 18), width - 18), y: max(y - 13, 8))
+            .position(x: min(max(x, 16), width - 16),
+                      y: max(y - (i % 2 == 0 ? 13 : 27), 8))
     }
 
     private var monthLabels: some View {

@@ -10,7 +10,7 @@ enum WeatherInsights {
             parts.append("现在\(condition)")
         }
         if let detail = cur?.voteDetail, detail.count > 1 {
-            let sorted = detail.sorted { $0.value > $1.value }
+            let sorted = detail.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
             if let top = sorted.first, let second = sorted.dropFirst().first,
                top.value - second.value <= 1 {
                 parts.append("各家分歧不小，\(top.key)和\(second.key)都有人报")
@@ -40,8 +40,8 @@ enum WeatherInsights {
 
         if let idx = response.indices?.first(where: { $0.name.contains("穿衣") }) {
             let title = idx.category ?? "穿衣建议"
-
-            let detail = (idx.text == title) ? "" : (idx.text ?? "")
+            let text = (idx.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let detail = (text == title) ? "" : text
             return (title, detail)
         }
         let feels = response.current?.feelsLike ?? response.current?.temp ?? 15

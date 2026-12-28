@@ -117,7 +117,7 @@ struct SourceCurrentRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(SourceLabel.displayName(source.source))
                     .font(.subheadline.weight(.medium))
@@ -136,24 +136,24 @@ struct SourceCurrentRow: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: 118, alignment: .leading)
+            .frame(width: 102, alignment: .leading)
 
             Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: isNight))
                 .font(.system(size: 20))
                 .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: isNight))
-                .frame(width: 34, height: 28)
+                .frame(width: 30, height: 28)
                 .layoutPriority(1)
 
             Text(source.condition ?? "--")
                 .font(.subheadline)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(width: 64, alignment: .leading)
+                .frame(width: 42, alignment: .leading)
                 .layoutPriority(1)
             Spacer(minLength: 0)
             Text(WeatherFormat.temp(source.temp))
                 .font(.subheadline.monospacedDigit())
-                .frame(width: 48, alignment: .trailing)
+                .frame(width: 42, alignment: .trailing)
             HStack(spacing: 2) {
                 Image(systemName: "drop.fill")
                     .font(.caption2)
@@ -161,7 +161,7 @@ struct SourceCurrentRow: View {
                     .font(.subheadline.monospacedDigit())
             }
             .foregroundStyle(.blue)
-            .frame(width: 64, alignment: .trailing)
+            .frame(width: 52, alignment: .trailing)
         }
         .padding(.vertical, 4)
     }
@@ -171,22 +171,22 @@ struct SourceDailyRow: View {
     let source: SourceDaily
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             Text(SourceLabel.displayName(source.source))
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .frame(width: 118, alignment: .leading)
+                .frame(width: 96, alignment: .leading)
             Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: false))
                 .font(.system(size: 20))
                 .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: false))
-                .frame(width: 34, height: 28)
+                .frame(width: 30, height: 28)
                 .layoutPriority(1)
             Text(source.condition ?? "--")
                 .font(.subheadline)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(width: 64, alignment: .leading)
+                .frame(width: 42, alignment: .leading)
                 .layoutPriority(1)
             Spacer(minLength: 0)
             Text("\(WeatherFormat.tempValue(source.tmin))° / \(WeatherFormat.tempValue(source.tmax))°")
@@ -198,7 +198,7 @@ struct SourceDailyRow: View {
                     .font(.subheadline.monospacedDigit())
             }
             .foregroundStyle(.blue)
-            .frame(width: 64, alignment: .trailing)
+            .frame(width: 52, alignment: .trailing)
         }
         .padding(.vertical, 4)
     }
