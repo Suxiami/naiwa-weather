@@ -201,9 +201,11 @@ enum WeatherStyle {
             return isNight ? Color(red: 0.85, green: 0.88, blue: 1.0)
                            : Color(red: 1.0, green: 0.85, blue: 0.40)
         case .rain, .thunder:
-            return Color(red: 0.65, green: 0.85, blue: 1.0)
-        case .snow, .fog, .overcast, .unknown:
-            return .white
+            return Color(red: 0.25, green: 0.55, blue: 0.95)
+        case .snow:
+            return Color(red: 0.55, green: 0.72, blue: 0.92)
+        case .fog, .overcast, .unknown:
+            return Color(red: 0.55, green: 0.62, blue: 0.72)
         }
     }
 }

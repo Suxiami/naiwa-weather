@@ -80,11 +80,12 @@ struct GlassCard<Content: View>: View {
                                 lineWidth: 0.7)
                         }
                 } else {
-                    shape.fill(WTheme.card)
+                    shape.fill(.ultraThinMaterial)
+                        .overlay { shape.fill(WTheme.card.opacity(0.78)) }
                         .overlay {
                             shape.fill(
                                 LinearGradient(
-                                    colors: [Color.white.opacity(0.05), Color.clear],
+                                    colors: [Color.white.opacity(0.06), Color.clear],
                                     startPoint: .top, endPoint: .center))
                         }
                         .overlay {
@@ -157,8 +158,13 @@ struct PageBackground: View {
 extension View {
     func wListStyle() -> some View {
         self
+            .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .contentMargins(.bottom, 96, for: .scrollContent)
+            .listRowBackground(WTheme.card)
+            .listRowSeparatorTint(WTheme.line)
+            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+            .listSectionSpacing(14)
             .background(PageBackground())
             .tint(WTheme.green)
     }

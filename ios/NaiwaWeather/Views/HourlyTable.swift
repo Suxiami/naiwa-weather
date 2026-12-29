@@ -687,7 +687,7 @@ struct HourlyTableCard: View {
     private var legendRow: some View {
         HStack(spacing: 16) {
             HStack(spacing: 6) {
-                Capsule().fill(Color(red: 0.30, green: 0.95, blue: 0.55))
+                Capsule().fill(Color(red: 0.0, green: 0.78, blue: 0.50))
                     .frame(width: 22, height: 3)
                 Text("当前温度")
             }
@@ -906,7 +906,7 @@ struct HourlyTableContent: View, Equatable {
     }
 
     private func draw(context: inout GraphicsContext, size: CGSize) {
-        let green = Color(red: 0.30, green: 0.95, blue: 0.55)
+        let green = Color(red: 0.0, green: 0.78, blue: 0.50)
         let chartH = HourlyTableLayout.chartH
 
         if let selected = selectedIndex, data.hours.indices.contains(selected) {
@@ -981,8 +981,8 @@ struct HourlyTableContent: View, Equatable {
             let label = Text(WeatherFormat.temp(v))
                 .font(.caption.weight(.bold).monospacedDigit())
                 .foregroundStyle(selectedIndex == i
-                                 ? Color.yellow
-                                 : Color(red: 0.55, green: 1.0, blue: 0.70))
+                                 ? Color(red: 0.0, green: 0.72, blue: 0.48)
+                                 : Color.primary)
             context.draw(label, at: CGPoint(x: p.x, y: max(p.y - 14, 8)), anchor: .center)
         }
 
@@ -1032,7 +1032,7 @@ struct HourlyTableContent: View, Equatable {
             let text = Text(label)
                 .font(.caption.weight(isNow ? .bold : .medium).monospacedDigit())
                 .foregroundStyle(isNow
-                                 ? Color(red: 0.55, green: 1.0, blue: 0.70)
+                                 ? Color.primary
                                  : Color.primary.opacity(0.80))
             context.draw(text,
                          at: CGPoint(x: CGFloat(i) * HourlyTableLayout.colW

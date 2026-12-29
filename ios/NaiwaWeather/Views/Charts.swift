@@ -86,11 +86,13 @@ struct HourlyChartView: View {
             Circle().fill(Color.primary).frame(width: 9, height: 9)
                 .overlay(Circle().stroke(Color.cyan, lineWidth: 2))
                 .position(p)
-            Text("\(WeatherFormat.hourLabel(unixTime: pts[i].time, utcOffsetSeconds: utcOffsetSeconds)) \(WeatherFormat.temp(pts[i].temp))\((pts[i].rainProb ?? 0) > 0 ? " 💧" + WeatherFormat.percent(pts[i].rainProb) : "")\((pts[i].precipMm ?? 0) >= 0.1 ? " " + WeatherFormat.precipMm(pts[i].precipMm) : "")")
+            Text("\(WeatherFormat.hourLabel(unixTime: pts[i].time, utcOffsetSeconds: utcOffsetSeconds)) \(WeatherFormat.temp(pts[i].temp))\((pts[i].rainProb ?? 0) > 0 ? " 雨" + WeatherFormat.percent(pts[i].rainProb) : "")\((pts[i].precipMm ?? 0) >= 0.1 ? " " + WeatherFormat.precipMm(pts[i].precipMm) : "")")
                 .font(.caption2.weight(.bold).monospacedDigit())
                 .foregroundStyle(Color.primary)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Color.black.opacity(0.45), in: Capsule())
+                .background(WTheme.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(WTheme.line, lineWidth: 0.7))
+                .shadow(color: Color.black.opacity(0.12), radius: 8, y: 3)
                 .position(x: min(max(p.x, 44), size.width - 44), y: 12)
         }
     }
@@ -352,14 +354,14 @@ struct SunArcView: View {
 
     private func moonPhaseName(_ phase: String) -> String {
         switch phase {
-        case "new": return "🌑 新月"
-        case "waxing-crescent": return "🌒 娥眉月"
-        case "first-quarter": return "🌓 上弦月"
-        case "waxing-gibbous": return "🌔 盈凸月"
-        case "full": return "🌕 满月"
-        case "waning-gibbous": return "🌖 亏凸月"
-        case "last-quarter": return "🌗 下弦月"
-        case "waning-crescent": return "🌘 残月"
+        case "new": return "新月"
+        case "waxing-crescent": return "娥眉月"
+        case "first-quarter": return "上弦月"
+        case "waxing-gibbous": return "盈凸月"
+        case "full": return "满月"
+        case "waning-gibbous": return "亏凸月"
+        case "last-quarter": return "下弦月"
+        case "waning-crescent": return "残月"
         default: return "月相"
         }
     }
