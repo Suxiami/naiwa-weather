@@ -4,24 +4,31 @@ import UIKit
 enum WTheme {
     static let page = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor.black
-            : UIColor(red: 0.980, green: 0.980, blue: 0.980, alpha: 1)
+            ? UIColor(red: 0.035, green: 0.051, blue: 0.086, alpha: 1)
+            : UIColor(red: 0.945, green: 0.961, blue: 0.980, alpha: 1)
     })
     static let card = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1)
+            ? UIColor(red: 0.086, green: 0.110, blue: 0.157, alpha: 1)
             : UIColor.white
     })
     static let cardAlt = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.173, green: 0.173, blue: 0.180, alpha: 1)
-            : UIColor(red: 0.961, green: 0.961, blue: 0.961, alpha: 1)
+            ? UIColor(red: 0.137, green: 0.165, blue: 0.220, alpha: 1)
+            : UIColor(red: 0.937, green: 0.953, blue: 0.973, alpha: 1)
     })
     static let line = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.220, green: 0.220, blue: 0.227, alpha: 1)
-            : UIColor(red: 0.933, green: 0.933, blue: 0.933, alpha: 1)
+            ? UIColor.white.withAlphaComponent(0.10)
+            : UIColor(red: 0.10, green: 0.16, blue: 0.28, alpha: 0.08)
     })
+    static let radius: CGFloat = 20
+    static let innerRadius: CGFloat = 14
+    static let pagePadding: CGFloat = 16
+    static let cardSpacing: CGFloat = 12
+    static let cardPadding: CGFloat = 16
+    static let anim = Animation.spring(response: 0.45, dampingFraction: 0.88)
+    static let animSlow = Animation.spring(response: 0.65, dampingFraction: 0.90)
     static let green = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
             ? UIColor(red: 0, green: 0.780, blue: 0.502, alpha: 1)
@@ -44,7 +51,7 @@ struct GlassCard<Content: View>: View {
     var onHero: Bool
     let content: Content
 
-    init(cornerRadius: CGFloat = 12, onHero: Bool = false,
+    init(cornerRadius: CGFloat = WTheme.radius, onHero: Bool = false,
          @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
         self.onHero = onHero
@@ -52,28 +59,98 @@ struct GlassCard<Content: View>: View {
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .background {
                 if onHero {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(.ultraThinMaterial)
+                    shape.fill(.ultraThinMaterial)
                         .overlay {
-                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                .fill(Color.primary.opacity(0.06))
+                            shape.fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.16),
+                                             Color.white.opacity(0.04)],
+                                    startPoint: .top, endPoint: .bottom))
                         }
                         .overlay {
-                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                            shape.strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.35),
+                                             Color.white.opacity(0.08)],
+                                    startPoint: .top, endPoint: .bottom),
+                                lineWidth: 0.7)
                         }
                 } else {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(WTheme.card)
+                    shape.fill(WTheme.card)
                         .overlay {
-                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                .strokeBorder(WTheme.line, lineWidth: 0.5)
+                            shape.fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.05), Color.clear],
+                                    startPoint: .top, endPoint: .center))
+                        }
+                        .overlay {
+                            shape.strokeBorder(WTheme.line, lineWidth: 0.7)
                         }
                 }
             }
+            .shadow(color: Color.black.opacity(onHero ? 0.14 : 0.07),
+                    radius: onHero ? 14 : 10, y: 4)
+    }
+}
+
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.28, dampingFraction: 0.85),
+                       value: configuration.isPressed)
+    }
+}
+
+struct ShimmerModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase: CGFloat = -1
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if !reduceMotion {
+                    GeometryReader { geo in
+                        LinearGradient(
+                            colors: [.clear, Color.white.opacity(0.22), .clear],
+                            startPoint: .leading, endPoint: .trailing)
+                        .frame(width: geo.size.width * 0.55)
+                        .offset(x: phase * geo.size.width * 1.6)
+                    }
+                    .clipped()
+                    .allowsHitTesting(false)
+                }
+            }
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: false)) {
+                    phase = 1
+                }
+            }
+    }
+}
+
+extension View {
+    func shimmer() -> some View { modifier(ShimmerModifier()) }
+}
+
+struct PageBackground: View {
+    var body: some View {
+        ZStack {
+            WTheme.page
+            LinearGradient(
+                colors: [WTheme.green.opacity(0.10), Color.clear],
+                startPoint: .top, endPoint: .center)
+            RadialGradient(
+                colors: [Color.blue.opacity(0.08), Color.clear],
+                center: .topTrailing, startRadius: 0, endRadius: 420)
+        }
+        .ignoresSafeArea()
     }
 }
 
@@ -82,7 +159,7 @@ extension View {
         self
             .scrollContentBackground(.hidden)
             .contentMargins(.bottom, 96, for: .scrollContent)
-            .background(WTheme.page.ignoresSafeArea())
+            .background(PageBackground())
             .tint(WTheme.green)
     }
 }
@@ -111,11 +188,13 @@ struct CardTitle: View {
     var badge: String? = nil
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 9) {
             Image(systemName: systemImage)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(WTheme.green)
-                .frame(width: 20)
+                .frame(width: 28, height: 28)
+                .background(WTheme.green.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             Text(text)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(WTheme.textMain)

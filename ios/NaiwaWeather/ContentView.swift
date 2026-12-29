@@ -47,15 +47,15 @@ struct ContentView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             mainContent
-                .tabItem { Label("天气", systemImage: "cloud.sun") }
+                .tabItem { Label("天气", systemImage: selectedTab == 0 ? "cloud.sun.fill" : "cloud.sun") }
                 .tag(0)
             dataTab
-                .tabItem { Label("数据", systemImage: "chart.bar") }
+                .tabItem { Label("数据", systemImage: selectedTab == 1 ? "chart.bar.fill" : "chart.bar") }
                 .tag(1)
             SettingsView(viewModel: viewModel) {
                 Task { await viewModel.configurationDidChange() }
             }
-            .tabItem { Label("设置", systemImage: "gearshape") }
+            .tabItem { Label("设置", systemImage: selectedTab == 2 ? "gearshape.fill" : "gearshape") }
             .tag(2)
         }
         .tint(WTheme.green)
@@ -144,17 +144,20 @@ struct ContentView: View {
                     activity: scrollActivity,
                     condition: viewModel.response?.current?.condition,
                     phase: backgroundPhase,
+                    temperature: viewModel.response?.current?.temp,
                     animated: SharedStore.effectsEnabled
                 )
-                .frame(height: 660)
-                .overlay(alignment: .bottom) {
-                    LinearGradient(
-                        colors: [Color.clear, WTheme.page],
-                        startPoint: .top, endPoint: .bottom)
-                    .frame(height: 170)
-                }
-                .clipped()
-                .ignoresSafeArea(.container, edges: .top)
+                .ignoresSafeArea()
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .clear, location: 0.42),
+                        .init(color: WTheme.page.opacity(0.55), location: 0.72),
+                        .init(color: WTheme.page.opacity(0.94), location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
                 scrollContent
                 topBar
             }
@@ -187,7 +190,7 @@ struct ContentView: View {
                 homeContent
                 if let errorMessage = viewModel.errorMessage, viewModel.isConfigured {
                     errorBanner(message: errorMessage)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 16)
                         .padding(.top, 12)
                 }
             }
@@ -242,7 +245,7 @@ struct ContentView: View {
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             .disabled(viewModel.isLoading)
             .accessibilityLabel("刷新")
             Spacer()
@@ -271,33 +274,51 @@ struct ContentView: View {
             header(response: response)
             fourGrid(response: response)
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 14)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+        .visualEffect { content, proxy in
+            let minY = proxy.frame(in: .scrollView).minY
+            let progress = min(max(-minY / 320, 0), 1)
+            return content
+                .opacity(1 - progress * 0.9)
+                .scaleEffect(1 - progress * 0.045, anchor: .top)
+                .offset(y: progress * 46)
+        }
     }
 
     private func cardSheet(response: WeatherResponse) -> some View {
         LazyVStack(spacing: 12) {
-            ForEach(cardOrder.filter { !hiddenCards.contains($0) }) { kind in
+            ForEach(Array(cardOrder.filter { !hiddenCards.contains($0) }.enumerated()),
+                    id: \.element) { index, kind in
                 cardView(kind: kind, response: response)
+                    .cardAppear(index)
             }
             footer(response: response)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 14)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
-        .background(
-            WTheme.page,
-            in: UnevenRoundedRectangle(
-                topLeadingRadius: 20, bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0, topTrailingRadius: 20,
-                style: .continuous))
-        .overlay(alignment: .top) {
+        .background {
             UnevenRoundedRectangle(
-                topLeadingRadius: 20, bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0, topTrailingRadius: 20,
+                topLeadingRadius: 28, bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0, topTrailingRadius: 28,
                 style: .continuous)
-            .strokeBorder(WTheme.line, lineWidth: 0.5)
+            .fill(.ultraThinMaterial)
+            .overlay {
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 28, bottomLeadingRadius: 0,
+                    bottomTrailingRadius: 0, topTrailingRadius: 28,
+                    style: .continuous)
+                .fill(WTheme.page.opacity(0.62))
+            }
+            .overlay(alignment: .top) {
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 28, bottomLeadingRadius: 0,
+                    bottomTrailingRadius: 0, topTrailingRadius: 28,
+                    style: .continuous)
+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.7)
+            }
         }
     }
 
@@ -330,13 +351,13 @@ struct ContentView: View {
                             .font(.subheadline)
                             .foregroundStyle(Color.primary.opacity(0.75))
                     }
-                    .padding(14)
+                    .padding(16)
                 }
             }
         case .air:
             airCard(response: response)
-        case .indices:
-            indicesCard(response: response)
+        case .professional:
+            professionalCard(response: response)
         case .sun:
             SunMoonCard(response: response)
         case .today:
@@ -353,12 +374,13 @@ struct ContentView: View {
                 LazyVStack(spacing: 12) {
                     if let response = viewModel.response {
                         sourceStatusCard(response: response)
-                        professionalCard(response: response)
                         if let stations = response.nearbyStations, !stations.isEmpty {
                             NearbyStationsCard(stations: stations)
                         }
                         HistoryCard(latitude: viewModel.currentLatitude,
-                                    longitude: viewModel.currentLongitude)
+                                    longitude: viewModel.currentLongitude,
+                                    todayTmax: response.daily?.first?.tmax,
+                                    todayTmin: response.daily?.first?.tmin)
                         footer(response: response)
                     } else {
                         GlassCard {
@@ -378,11 +400,11 @@ struct ContentView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
                 .padding(.bottom, 104)
             }
-            .background(WTheme.page.ignoresSafeArea())
+            .background(PageBackground())
             .navigationTitle("数据")
             .navigationBarTitleDisplayMode(.inline)
             .refreshable {
@@ -425,12 +447,14 @@ struct ContentView: View {
 
     private var loadingView: some View {
         VStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(0.35))
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color.white.opacity(0.28))
+                .shimmer()
                 .frame(height: 180)
             ForEach(0..<3, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(WTheme.card)
+                    .shimmer()
                     .frame(height: 110)
             }
             Text("正在拉取多源天气…")
@@ -503,7 +527,7 @@ struct ContentView: View {
                     .font(.caption)
                     .foregroundStyle(Color.white.opacity(0.75))
                 Text(viewModel.placeName)
-                    .font(.title3.weight(.semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .lineLimit(1)
             }
             .foregroundStyle(Color.white)
@@ -565,15 +589,16 @@ struct ContentView: View {
     private func bigTemperature(_ temp: Double?) -> some View {
         HStack(alignment: .top, spacing: 0) {
             Text(WeatherFormat.tempValue(temp))
-                .font(.system(size: 88, weight: .semibold, design: .rounded))
-                .tracking(-1)
+                .font(.system(size: 96, weight: .medium, design: .rounded))
+                .tracking(-2)
                 .contentTransition(.numericText())
                 .animation(.spring(response: 0.6, dampingFraction: 0.85), value: temp)
             Text("°")
                 .font(.system(size: 36, weight: .semibold, design: .rounded))
-                .padding(.top, 16)
+                .padding(.top, 18)
         }
         .foregroundStyle(Color.white)
+        .shadow(color: Color.black.opacity(0.18), radius: 18, y: 6)
         .lineLimit(1)
         .minimumScaleFactor(0.65)
         .accessibilityLabel("当前温度 \(WeatherFormat.temp(temp))")
@@ -598,7 +623,7 @@ struct ContentView: View {
                 }
                 warningFooter(warning: warning, response: response)
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -691,7 +716,7 @@ struct ContentView: View {
                                       utcOffsetSeconds: response.utcOffsetSeconds)
                 }
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -761,11 +786,11 @@ struct ContentView: View {
                     .frame(height: 4)
                     .padding(.top, 3)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+                .padding(16)
+                .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .contextMenu {
             Button {
                 showMetricEditor = true
@@ -837,7 +862,7 @@ struct ContentView: View {
                 CardTitle(text: "专业数据", systemImage: "gauge.with.dots.needle.33percent")
                 metricGrid(response: response)
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -851,12 +876,12 @@ struct ContentView: View {
             Group {
             metricCell(
                 title: "风向",
-                systemImage: "location.north.line.fill",
+                systemImage: "location.north.line",
                 value: WeatherFormat.windDirectionName(degree: response.extras?.windDirDegree)
             )
             metricCell(
                 title: "湿度",
-                systemImage: "humidity.fill",
+                systemImage: "humidity",
                 value: WeatherFormat.percent(current?.humidity)
             )
             metricCell(
@@ -866,12 +891,12 @@ struct ContentView: View {
             )
             metricCell(
                 title: "降雨概率",
-                systemImage: "drop.fill",
+                systemImage: "drop",
                 value: WeatherFormat.percent(rainProb)
             )
             metricCell(
                 title: "紫外线",
-                systemImage: "sun.max.fill",
+                systemImage: "sun.max",
                 value: uvText(response: response)
             )
             }
@@ -883,22 +908,22 @@ struct ContentView: View {
             )
             metricCell(
                 title: "能见度",
-                systemImage: "eye.fill",
+                systemImage: "eye",
                 value: response.extras?.visibilityKm.map { "\(Int($0.rounded())) km" } ?? "--"
             )
             metricCell(
                 title: "露点",
-                systemImage: "drop.degreesign.fill",
+                systemImage: "drop.degreesign",
                 value: WeatherFormat.temp(response.extras?.dewPoint)
             )
             metricCell(
                 title: "云量",
-                systemImage: "cloud.fill",
+                systemImage: "cloud",
                 value: WeatherFormat.percent(response.extras?.cloudCover)
             )
             metricCell(
                 title: "降水量",
-                systemImage: "cloud.rain.fill",
+                systemImage: "cloud.rain",
                 value: response.extras?.precipMm.map { String(format: "%.1f mm", $0) } ?? "--"
             )
             }
@@ -919,20 +944,34 @@ struct ContentView: View {
     }
 
     private func metricCell(title: String, systemImage: String, value: String) -> some View {
-        ZStack {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(title, systemImage: systemImage)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.primary.opacity(0.75))
-                Text(value)
-                    .font(.title2.weight(.medium).monospacedDigit())
-                    .contentTransition(.numericText())
-                    .animation(.spring(response: 0.6, dampingFraction: 0.85), value: value)
-                    .foregroundStyle(Color.primary)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(WTheme.green)
+                    .frame(width: 24, height: 24)
+                    .background(WTheme.green.opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color.primary.opacity(0.68))
+                    .lineLimit(1)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(WTheme.cardAlt, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(value)
+                .font(.system(size: 21, weight: .semibold, design: .rounded).monospacedDigit())
+                .contentTransition(.numericText())
+                .animation(WTheme.anim, value: value)
+                .foregroundStyle(Color.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(13)
+        .frame(maxWidth: .infinity, minHeight: 82, alignment: .topLeading)
+        .background(WTheme.cardAlt,
+                    in: RoundedRectangle(cornerRadius: WTheme.innerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: WTheme.innerRadius, style: .continuous)
+                .strokeBorder(WTheme.line, lineWidth: 0.6)
         }
     }
 
@@ -954,7 +993,7 @@ struct ContentView: View {
                     .popover(isPresented: $showSourceInfo) {
                         Text("这里列的是本次实际参与共识的数据源，福建气象（知天气）只在龙岩本地范围内参与；某家异常时其余源照常出结果。")
                             .font(.subheadline)
-                            .padding(14)
+                            .padding(16)
                             .frame(width: 260)
                             .fixedSize(horizontal: false, vertical: true)
                             .presentationCompactAdaptation(.popover)
@@ -1007,7 +1046,7 @@ struct ContentView: View {
                         .foregroundStyle(Color.primary.opacity(0.7))
                 }
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -1052,7 +1091,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -1071,7 +1110,7 @@ struct ContentView: View {
                                              utcOffsetSeconds: response.utcOffsetSeconds)
                     }
                 }
-                .padding(14)
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if hourly.count >= 2 {
@@ -1082,7 +1121,7 @@ struct ContentView: View {
                     AirQualityHourlyView(points: hourly,
                                          utcOffsetSeconds: response.utcOffsetSeconds)
                 }
-                .padding(14)
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -1139,59 +1178,5 @@ struct ContentView: View {
             return String(format: "%.1f", value)
         }
         return "\(Int(value.rounded()))"
-    }
-
-    @ViewBuilder
-    private func indicesCard(response: WeatherResponse) -> some View {
-        let indices = response.indices ?? []
-        if !indices.isEmpty {
-            GlassCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    CardTitle(text: "生活指数", systemImage: "heart.text.square.fill", badge: indices.first?.source.map { SourceLabel.displayName($0) })
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        ForEach(indices) { idx in
-                            VStack(alignment: .leading, spacing: 3) {
-                                Label(idx.name.replacingOccurrences(of: "指数", with: ""),
-                                      systemImage: indexIcon(idx.name))
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Color.primary.opacity(0.75))
-                                Text(idx.category ?? "--")
-                                    .font(.headline).foregroundStyle(Color.primary)
-                                if let source = trimmed(idx.source) {
-                                    Text("来源：\(SourceLabel.displayName(source))")
-                                        .font(.caption2)
-                                        .foregroundStyle(Color.primary.opacity(0.55))
-                                }
-                            }
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(WTheme.cardAlt, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    private func indexIcon(_ name: String) -> String {
-        if name.contains("运动") { return "figure.run" }
-        if name.contains("洗车") { return "car.fill" }
-        if name.contains("穿衣") { return "tshirt.fill" }
-        if name.contains("钓鱼") { return "fish.fill" }
-        if name.contains("紫外线") { return "sun.max.fill" }
-        if name.contains("旅游") { return "airplane" }
-        if name.contains("过敏") { return "allergens.fill" }
-        if name.contains("舒适") { return "face.smiling.fill" }
-        if name.contains("感冒") { return "cross.case.fill" }
-        if name.contains("污染") { return "aqi.medium" }
-        if name.contains("空调") { return "snowflake" }
-        if name.contains("太阳镜") { return "sunglasses.fill" }
-        if name.contains("化妆") { return "sparkles" }
-        if name.contains("晾晒") { return "sun.max" }
-        if name.contains("交通") { return "car.2.fill" }
-        if name.contains("防晒") { return "sun.min.fill" }
-        return "star.fill"
     }
 }

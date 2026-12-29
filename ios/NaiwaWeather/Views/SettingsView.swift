@@ -93,7 +93,7 @@ struct SettingsView: View {
                     NavigationLink {
                         CardOrderEditorView()
                     } label: {
-                        Label("首页卡片", systemImage: "rectangle.stack.fill")
+                        Label("首页卡片", systemImage: "rectangle.stack")
                     }
                 } footer: {
                     Text("调整首页卡片顺序和显隐。")

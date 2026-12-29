@@ -562,7 +562,7 @@ struct HourlyTableCard: View {
                 tableBody
                 legendRow
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear {
@@ -575,7 +575,7 @@ struct HourlyTableCard: View {
 
     private var headerRow: some View {
         HStack(spacing: 8) {
-            CardTitle(text: "逐小时预报", systemImage: "clock.fill",
+            CardTitle(text: "逐小时预报", systemImage: "clock",
                       badge: response.hourly?.first?.votes.map { "模型共识 \($0) 票" })
             Spacer()
             sunTimes

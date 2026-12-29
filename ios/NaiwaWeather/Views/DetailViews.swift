@@ -81,6 +81,7 @@ struct HourlyDetailView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(28)
         .presentationDragIndicator(.visible)
     }
 
@@ -195,6 +196,7 @@ struct DailyDetailView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(28)
         .presentationDragIndicator(.visible)
     }
 
@@ -314,6 +316,7 @@ struct CurrentDetailView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(28)
         .presentationDragIndicator(.visible)
     }
 }
@@ -352,10 +355,6 @@ struct SourceDetailView: View {
         (response.warnings ?? []).filter { matches($0.source) }
     }
 
-    private var indices: [LifeIndex] {
-        (response.indices ?? []).filter { matches($0.source) }
-    }
-
     private var stations: [NearbyStation] {
         (response.nearbyStations ?? []).filter { matches($0.source) }
     }
@@ -374,7 +373,7 @@ struct SourceDetailView: View {
 
     private var hasAnyData: Bool {
         currentRow != nil || !hourlyRows.isEmpty || !dailyRows.isEmpty
-            || !warnings.isEmpty || !indices.isEmpty || !stations.isEmpty
+            || !warnings.isEmpty || !stations.isEmpty
             || airQuality != nil
             || (isQWeather && response.astronomy != nil)
             || (isFujian && (response.perceivedTip != nil
@@ -395,7 +394,6 @@ struct SourceDetailView: View {
                 if !hourlyRows.isEmpty { hourlySection }
                 if !dailyRows.isEmpty { dailySection }
                 if !warnings.isEmpty { warningSection }
-                if !indices.isEmpty { indexSection }
                 if let air = airQuality { airSection(air) }
                 if isQWeather, let astro = response.astronomy { astronomySection(astro) }
                 if isFujian { fujianSection }
@@ -412,6 +410,7 @@ struct SourceDetailView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(28)
         .presentationDragIndicator(.visible)
     }
 
@@ -451,7 +450,6 @@ struct SourceDetailView: View {
         if !hourlyRows.isEmpty { parts.append("逐小时 \(hourlyRows.count) 条") }
         if !dailyRows.isEmpty { parts.append("逐日 \(dailyRows.count) 天") }
         if !warnings.isEmpty { parts.append("预警 \(warnings.count) 条") }
-        if !indices.isEmpty { parts.append("生活指数 \(indices.count) 项") }
         if airQuality != nil { parts.append("空气质量") }
         if isQWeather && response.astronomy != nil { parts.append("天文") }
         if !stations.isEmpty { parts.append("附近站 \(stations.count) 个") }
@@ -599,36 +597,6 @@ struct SourceDetailView: View {
                         Text("\(expire) 前有效")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-        }
-    }
-
-    private var indexSection: some View {
-        Section("生活指数") {
-            ForEach(Array(indices.enumerated()), id: \.offset) { pair in
-                let index = pair.element
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(index.name).font(.subheadline.weight(.medium))
-                        Spacer()
-                        let value = [index.category, index.level]
-                            .compactMap { $0 }
-                            .filter { !$0.isEmpty }
-                            .joined(separator: " · ")
-                        if !value.isEmpty {
-                            Text(value)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    if let text = index.text, !text.isEmpty, text != index.category {
-                        Text(text)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(.vertical, 2)

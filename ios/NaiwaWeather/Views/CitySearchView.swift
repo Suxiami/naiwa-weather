@@ -20,7 +20,7 @@ struct CitySearchView: View {
                         dismiss()
                     } label: {
                         HStack {
-                            Label("跟随定位", systemImage: "location.fill")
+                            Label("跟随定位", systemImage: "location")
                             Spacer()
                             if viewModel.selectedCity == nil {
                                 Image(systemName: "checkmark").foregroundStyle(WTheme.green)
@@ -74,7 +74,7 @@ struct CitySearchView: View {
                                 Task { await viewModel.selectCity(city) }
                                 dismiss()
                             } label: {
-                                cityRow(city: city, systemImage: "plus.circle.fill")
+                                cityRow(city: city, systemImage: "plus.circle")
                             }
                         }
                     }
@@ -114,14 +114,25 @@ struct CitySearchView: View {
     }
 
     private func cityRow(city: SavedCity, systemImage: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Label(city.name, systemImage: systemImage)
-            if let subtitle = subtitle(for: city) {
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        HStack(spacing: 11) {
+            Image(systemName: systemImage)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(WTheme.green)
+                .frame(width: 30, height: 30)
+                .background(WTheme.green.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(city.name)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.primary)
+                if let subtitle = subtitle(for: city) {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
+        .padding(.vertical, 2)
     }
 
     private func subtitle(for city: SavedCity) -> String? {

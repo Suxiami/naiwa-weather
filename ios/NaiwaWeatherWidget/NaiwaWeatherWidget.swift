@@ -162,7 +162,15 @@ struct WeatherWidgetView: View {
     var body: some View {
         content
             .containerBackground(for: .widget) {
-                WeatherStyle.skyGradient(for: entry.response)
+                ZStack {
+                    WeatherStyle.skyGradient(for: entry.response)
+                    RadialGradient(
+                        colors: [Color.white.opacity(0.20), Color.clear],
+                        center: .topTrailing, startRadius: 0, endRadius: 260)
+                    LinearGradient(
+                        colors: [Color.clear, Color.black.opacity(0.22)],
+                        startPoint: .center, endPoint: .bottom)
+                }
             }
             .widgetURL(URL(string: "naiwaweather://open"))
     }
@@ -319,14 +327,14 @@ struct WeatherWidgetView: View {
     ) -> some View {
         content()
             .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(.ultraThinMaterial)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .fill(Color.white.opacity(0.10))
                     }
                     .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.5)
                     }
             }

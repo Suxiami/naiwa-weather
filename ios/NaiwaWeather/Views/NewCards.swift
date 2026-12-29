@@ -21,7 +21,7 @@ struct TempChangeCard: View {
                         }
                         Spacer()
                     }
-                    .padding(14)
+                    .padding(16)
                 }
             }
         }
@@ -107,7 +107,7 @@ struct TodayTomorrowCard: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color(red: 0.75, green: 0.9, blue: 1.0))
                 }
-                .padding(14)
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -277,7 +277,7 @@ struct DailyScrollCard: View {
                     }
                     .frame(height: cardHeight)
                 }
-                .padding(14)
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -518,7 +518,7 @@ struct DailyListCard: View {
                     }
                 }
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(.easeInOut(duration: 0.25), value: link.dayIndex)
         }
@@ -588,7 +588,7 @@ struct SunMoonCard: View {
         let today = response.daily?.first
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                CardTitle(text: "日月之行", systemImage: "sun.and.horizon.fill")
+                CardTitle(text: "日月之行", systemImage: "sun.and.horizon")
                 SunArcView(today: today, utcOffsetSeconds: response.utcOffsetSeconds)
                 Divider().overlay(Color.primary.opacity(0.18))
                 events(today: today)
@@ -599,7 +599,7 @@ struct SunMoonCard: View {
                                 scale: response.extras?.windScale,
                                 gustKmh: response.extras?.windGustKmh)
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -725,7 +725,7 @@ struct NearbyStationsCard: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .sheet(item: $selected) { station in
@@ -814,6 +814,7 @@ struct StationDetailView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(28)
         .presentationDragIndicator(.visible)
     }
 
@@ -831,6 +832,8 @@ struct StationDetailView: View {
 struct HistoryCard: View {
     let latitude: Double
     let longitude: Double
+    var todayTmax: Double? = nil
+    var todayTmin: Double? = nil
     @State private var history: HistoryResponse?
     @State private var loading = false
     @State private var errorText: String?
@@ -839,10 +842,10 @@ struct HistoryCard: View {
     var body: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                CardTitle(text: "历史天气 · 近一年月均温", systemImage: "chart.line.uptrend.xyaxis")
+                CardTitle(text: "历史天气", systemImage: "clock.arrow.circlepath", badge: "近一年")
                 historyContent
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
 
@@ -854,6 +857,12 @@ struct HistoryCard: View {
     @ViewBuilder
     private var historyContent: some View {
         if let history {
+            if let day = history.summary?.lastYearSameDay {
+                LastYearTodayView(day: day, todayTmax: todayTmax, todayTmin: todayTmin)
+            }
+            Text("近一年月均温")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.primary.opacity(0.68))
             HistoryChartView(months: history.months)
             HistoryMonthExtrasView(months: history.months)
             if let summary = history.summary {
@@ -1151,7 +1160,7 @@ struct HistorySummaryView: View {
     }
 
     var body: some View {
-        if !cells.isEmpty || lastYearLine != nil {
+        if !cells.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Divider().overlay(Color.primary.opacity(0.18))
                 if !cells.isEmpty {
@@ -1168,33 +1177,69 @@ struct HistorySummaryView: View {
                             }
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.primary.opacity(0.10),
-                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(WTheme.cardAlt,
+                                        in: RoundedRectangle(cornerRadius: WTheme.innerRadius, style: .continuous))
                         }
                     }
-                }
-                if let lastYearLine {
-                    Label(lastYearLine, systemImage: "clock.arrow.circlepath")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.primary.opacity(0.9))
                 }
             }
         }
     }
 
-    private var lastYearLine: String? {
-        guard let day = summary.lastYearSameDay else { return nil }
-        var parts: [String] = ["去年同日"]
-        if let date = day.date, !date.isEmpty {
-            parts.append("（\(WeatherFormat.monthDayLabel(dateString: date))）")
-        }
-        if let condition = day.condition, !condition.isEmpty {
-            parts.append(condition)
-        }
-        if day.tmin != nil || day.tmax != nil {
-            parts.append("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
-        }
+}
 
-        return parts.count > 1 ? parts.joined(separator: " ") : nil
+struct LastYearTodayView: View {
+    let day: HistoryLastYearSameDay
+    var todayTmax: Double? = nil
+    var todayTmin: Double? = nil
+
+    private var compareText: String? {
+        guard let today = todayTmax, let last = day.tmax else { return nil }
+        let diff = Int((today - last).rounded())
+        if diff > 0 { return "今天最高比去年高 \(diff)°" }
+        if diff < 0 { return "今天最高比去年低 \(-diff)°" }
+        return "今天最高和去年一样"
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: WeatherStyle.symbolName(condition: day.condition, isNight: false))
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(WeatherStyle.symbolColor(condition: day.condition, isNight: false))
+                .frame(width: 52, height: 52)
+                .background(WTheme.green.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 7) {
+                    Text("去年的今天")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.primary)
+                    if let date = day.date, !date.isEmpty {
+                        Text(WeatherFormat.monthDayLabel(dateString: date))
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(Color.primary.opacity(0.6))
+                    }
+                }
+                Text("\(day.condition ?? "--") · \(WeatherFormat.tempValue(day.tmin))° – \(WeatherFormat.temp(day.tmax))")
+                    .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color.primary)
+                if let compareText {
+                    Text(compareText)
+                        .font(.system(size: 13))
+                        .foregroundStyle(WTheme.green)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(colors: [WTheme.green.opacity(0.14), WTheme.cardAlt],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: WTheme.innerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: WTheme.innerRadius, style: .continuous)
+                .strokeBorder(WTheme.line, lineWidth: 0.6)
+        }
     }
 }

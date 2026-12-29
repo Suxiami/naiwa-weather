@@ -5,6 +5,8 @@ struct HourlyChartView: View {
     let utcOffsetSeconds: Int?
     var onSelect: (HourlyWeather) -> Void = { _ in }
     @State private var scrubIndex: Int?
+    @State private var drawProgress: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let pts = Array(hours.prefix(24)).filter { $0.temp != nil }
@@ -34,6 +36,15 @@ struct HourlyChartView: View {
         return ZStack {
             HourlyChartBase(pts: pts)
                 .equatable()
+                .mask(alignment: .leading) {
+                    Rectangle().frame(width: max(size.width * drawProgress, 0))
+                }
+                .onAppear {
+                    if reduceMotion { drawProgress = 1 }
+                    else {
+                        withAnimation(.easeOut(duration: 0.9)) { drawProgress = 1 }
+                    }
+                }
             scrubOverlay(pts: pts, size: size, stepX: stepX)
             Color.clear
                 .contentShape(Rectangle())
@@ -173,6 +184,8 @@ private struct HourlyChartBase: View, Equatable {
 struct MinutelyChartView: View {
     let points: [MinutelyPoint]
     let utcOffsetSeconds: Int?
+    @State private var grown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let maxV = max(points.compactMap(\.precip).max() ?? 0, 0.5)
@@ -182,11 +195,15 @@ struct MinutelyChartView: View {
                     let v = max(pt.precip ?? 0, 0)
                     RoundedRectangle(cornerRadius: 2)
                         .fill(v > 0 ? Color(red: 0.45, green: 0.78, blue: 1.0) : Color.primary.opacity(0.18))
-                        .frame(height: max(CGFloat(v / maxV) * 56, 3))
+                        .frame(height: max(CGFloat(v / maxV) * 56 * (grown ? 1 : 0.04), 3))
                         .frame(maxWidth: .infinity)
                 }
             }
             .frame(height: 60, alignment: .bottom)
+            .onAppear {
+                if reduceMotion { grown = true }
+                else { withAnimation(WTheme.animSlow) { grown = true } }
+            }
             HStack {
                 Text("现在")
                 Spacer()
@@ -203,6 +220,8 @@ struct MinutelyChartView: View {
 struct AirQualityHourlyView: View {
     let points: [AirQualityHour]
     let utcOffsetSeconds: Int?
+    @State private var grown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let pts = Array(points.prefix(24))
@@ -225,11 +244,15 @@ struct AirQualityHourlyView: View {
                     let v = max(pt.aqi ?? 0, 0)
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Self.color(aqi: v).opacity(0.85))
-                        .frame(height: max(CGFloat(v / maxV) * 48, 3))
+                        .frame(height: max(CGFloat(v / maxV) * 48 * (grown ? 1 : 0.04), 3))
                         .frame(maxWidth: .infinity)
                 }
             }
             .frame(height: 52, alignment: .bottom)
+            .onAppear {
+                if reduceMotion { grown = true }
+                else { withAnimation(WTheme.animSlow) { grown = true } }
+            }
             HStack {
                 Text(WeatherFormat.hourLabel(unixTime: pts.first?.time ?? 0,
                                              utcOffsetSeconds: utcOffsetSeconds))

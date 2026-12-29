@@ -8,7 +8,7 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
     case daily
     case stations
     case air
-    case indices
+    case professional
     case sun
     case today
 
@@ -23,7 +23,7 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
         case .daily: return "多日预报"
         case .stations: return "附近气象站"
         case .air: return "空气质量"
-        case .indices: return "生活指数"
+        case .professional: return "专业数据"
         case .sun: return "日出日落"
         case .today: return "今天明天"
         }
@@ -38,7 +38,7 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
         case .daily: return "calendar"
         case .stations: return "antenna.radiowaves.left.and.right"
         case .air: return "aqi.medium"
-        case .indices: return "heart.text.square.fill"
+        case .professional: return "gauge.with.dots.needle.33percent"
         case .sun: return "sun.and.horizon.fill"
         case .today: return "thermometer.medium"
         }
@@ -46,12 +46,16 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
 
     static var defaultOrder: [HomeCardKind] {
         [.warnings, .minutely, .summary, .hourly, .daily,
-         .stations, .air, .indices, .sun, .today]
+         .stations, .air, .professional, .sun, .today]
+    }
+
+    private static func migrated(_ raw: String) -> HomeCardKind? {
+        HomeCardKind(rawValue: raw == "indices" ? "professional" : raw)
     }
 
     static func loadOrder() -> [HomeCardKind] {
         let saved = (SharedStore.homeCardOrderRaws ?? [])
-            .compactMap { HomeCardKind(rawValue: $0) }
+            .compactMap { migrated($0) }
         var order: [HomeCardKind] = []
         for kind in saved where !order.contains(kind) {
             order.append(kind)
@@ -64,7 +68,7 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
 
     static func loadHidden() -> Set<HomeCardKind> {
         Set((SharedStore.homeCardHiddenRaws ?? [])
-            .compactMap { HomeCardKind(rawValue: $0) })
+            .compactMap { migrated($0) })
     }
 
     static func save(order: [HomeCardKind], hidden: Set<HomeCardKind>) {
@@ -83,9 +87,13 @@ struct CardOrderEditorView: View {
                 ForEach(order) { kind in
                     HStack(spacing: 12) {
                         Image(systemName: kind.systemImage)
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(WTheme.green)
-                            .frame(width: 26)
+                            .frame(width: 30, height: 30)
+                            .background(WTheme.green.opacity(0.12),
+                                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         Text(kind.title)
+                            .font(.system(size: 15, weight: .medium))
                         Spacer()
                         Toggle("", isOn: Binding(
                             get: { !hidden.contains(kind) },

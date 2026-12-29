@@ -11,6 +11,7 @@ struct WeatherBackgroundView: View {
 
     let condition: String?
     let phase: Phase
+    var temperature: Double? = nil
     var animated: Bool = true
 
     var paused: Bool = false
@@ -42,6 +43,7 @@ struct WeatherBackgroundView: View {
             ZStack {
                 StaticSkyLayer(condition: condition,
                                phase: phase,
+                               temperature: temperature,
                                size: geo.size,
                                includeClouds: !motionEnabled)
                     .equatable()
@@ -68,11 +70,13 @@ struct WeatherBackgroundLayer: View {
     @ObservedObject var activity: ScrollActivity
     let condition: String?
     let phase: WeatherBackgroundView.Phase
+    var temperature: Double? = nil
     let animated: Bool
 
     var body: some View {
         WeatherBackgroundView(condition: condition,
                               phase: phase,
+                              temperature: temperature,
                               animated: animated,
                               paused: activity.isScrolling)
     }
@@ -81,12 +85,14 @@ struct WeatherBackgroundLayer: View {
 private struct StaticSkyLayer: View, Equatable {
     let condition: String?
     let phase: WeatherBackgroundView.Phase
+    let temperature: Double?
     let size: CGSize
     let includeClouds: Bool
 
     static func == (lhs: StaticSkyLayer, rhs: StaticSkyLayer) -> Bool {
         lhs.condition == rhs.condition
             && lhs.phase == rhs.phase
+            && lhs.temperature == rhs.temperature
             && lhs.size == rhs.size
             && lhs.includeClouds == rhs.includeClouds
     }
@@ -99,6 +105,7 @@ private struct StaticSkyLayer: View, Equatable {
         Canvas { context, canvasSize in
             SkyPainter.drawStatic(context: &context, size: canvasSize,
                                   category: category, phase: phase,
+                                  temperature: temperature,
                                   includeClouds: includeClouds)
         }
     }
@@ -125,7 +132,7 @@ private enum SkyPainter {
         case .night:
             switch category {
             case .clear, .partly, .unknown:
-                return [rgb(3, 7, 24), rgb(8, 18, 44), rgb(16, 36, 74), rgb(30, 60, 104)]
+                return [rgb(2, 5, 18), rgb(6, 14, 38), rgb(13, 32, 70), rgb(28, 58, 102)]
             case .rain, .thunder:
                 return [rgb(5, 9, 18), rgb(11, 18, 34), rgb(20, 32, 54), rgb(34, 50, 76)]
             case .snow:
@@ -143,7 +150,7 @@ private enum SkyPainter {
         case .day:
             switch category {
             case .clear:
-                return [rgb(18, 84, 198), rgb(34, 120, 228), rgb(72, 158, 242), rgb(146, 200, 250)]
+                return [rgb(12, 72, 186), rgb(28, 112, 222), rgb(66, 152, 240), rgb(140, 196, 248)]
             case .partly, .unknown:
                 return [rgb(34, 98, 196), rgb(60, 132, 222), rgb(98, 166, 238), rgb(164, 208, 250)]
             case .overcast, .fog:
@@ -159,6 +166,7 @@ private enum SkyPainter {
     static func drawStatic(context: inout GraphicsContext, size: CGSize,
                            category: WeatherStyle.Category,
                            phase: WeatherBackgroundView.Phase,
+                           temperature: Double?,
                            includeClouds: Bool) {
         let stops = skyStops(category: category, phase: phase)
         let gradient = Gradient(stops: stops.indices.map { i in
@@ -178,6 +186,9 @@ private enum SkyPainter {
                 Gradient(colors: [Color.clear, Color.white.opacity(phase == .night ? 0.05 : 0.10)]),
                 startPoint: CGPoint(x: 0, y: size.height * 0.62),
                 endPoint: CGPoint(x: 0, y: size.height)))
+
+        drawColorFields(context: &context, size: size, category: category,
+                        phase: phase, temperature: temperature)
 
         if phase == .night {
             switch category {
@@ -201,12 +212,59 @@ private enum SkyPainter {
                                   category: category, phase: phase)
         }
 
+        drawVignetteAndGrain(context: &context, size: size, phase: phase)
+
         context.fill(
             Path(CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.14)),
             with: .linearGradient(
                 Gradient(colors: [Color.black.opacity(0.12), Color.clear]),
                 startPoint: .zero,
                 endPoint: CGPoint(x: 0, y: size.height * 0.14)))
+    }
+
+    static func drawColorFields(context: inout GraphicsContext, size: CGSize,
+                                category: WeatherStyle.Category,
+                                phase: WeatherBackgroundView.Phase,
+                                temperature: Double?) {
+        let warm = min(max(((temperature ?? 18) - 8) / 26, 0), 1)
+        let coolColor = rgb(64, 140, 255)
+        let warmColor = rgb(255, 166, 88)
+        let tint = phase == .night ? rgb(88, 120, 255) : (warm > 0.55 ? warmColor : coolColor)
+        softCircle(context: &context,
+                   center: CGPoint(x: size.width * 0.16, y: size.height * 0.10),
+                   radius: size.width * 0.85, color: tint,
+                   alpha: phase == .day ? 0.16 : 0.20)
+        softCircle(context: &context,
+                   center: CGPoint(x: size.width * 0.92, y: size.height * 0.34),
+                   radius: size.width * 0.72,
+                   color: phase == .twilight ? rgb(255, 138, 101) : rgb(72, 199, 190),
+                   alpha: category == .rain || category == .thunder ? 0.07 : 0.13)
+        softCircle(context: &context,
+                   center: CGPoint(x: size.width * 0.48, y: size.height * 0.78),
+                   radius: size.width * 0.95, color: rgb(36, 92, 180),
+                   alpha: phase == .night ? 0.16 : 0.10)
+    }
+
+    static func drawVignetteAndGrain(context: inout GraphicsContext, size: CGSize,
+                                     phase: WeatherBackgroundView.Phase) {
+        let center = CGPoint(x: size.width / 2, y: size.height * 0.42)
+        let radius = max(size.width, size.height) * 0.78
+        context.fill(
+            Path(CGRect(origin: .zero, size: size)),
+            with: .radialGradient(
+                Gradient(stops: [
+                    .init(color: Color.clear, location: 0.55),
+                    .init(color: Color.black.opacity(phase == .day ? 0.10 : 0.24), location: 1),
+                ]),
+                center: center, startRadius: 0, endRadius: radius))
+        for i in 0..<420 {
+            let x = rand(i, 91) * Double(size.width)
+            let y = rand(i, 92) * Double(size.height)
+            let a = 0.012 + rand(i, 93) * 0.028
+            context.fill(
+                Path(CGRect(x: x, y: y, width: 1, height: 1)),
+                with: .color(Color.white.opacity(a)))
+        }
     }
 
     static func drawStars(context: inout GraphicsContext, size: CGSize,
@@ -544,12 +602,27 @@ private enum CloudSprite {
                 (0.74, 0.54, 0.34, 0.58),
                 (0.50, 0.66, 0.52, 0.52),
             ]
+            let shadow = UIColor(red: 0.32, green: 0.42, blue: 0.62, alpha: 1)
+            for (cx, cy, w, h) in puffs {
+                let rect = CGRect(x: (cx - w / 2) * size.width,
+                                  y: (cy - h / 2 + 0.07) * size.height,
+                                  width: w * size.width,
+                                  height: h * size.height)
+                drawSoftEllipse(cg: cg, rect: rect, tint: shadow)
+            }
             for (cx, cy, w, h) in puffs {
                 let rect = CGRect(x: (cx - w / 2) * size.width,
                                   y: (cy - h / 2) * size.height,
                                   width: w * size.width,
                                   height: h * size.height)
                 drawSoftEllipse(cg: cg, rect: rect, tint: tint)
+            }
+            for (cx, cy, w, h) in puffs.prefix(3) {
+                let rect = CGRect(x: (cx - w * 0.32) * size.width,
+                                  y: (cy - h * 0.62) * size.height,
+                                  width: w * 0.64 * size.width,
+                                  height: h * 0.55 * size.height)
+                drawSoftEllipse(cg: cg, rect: rect, tint: UIColor.white)
             }
         }
         let image = Image(uiImage: uiImage)
@@ -583,6 +656,7 @@ private enum CloudSprite {
 
 struct CardAppear: ViewModifier {
     let index: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: Bool
 
     private static var playedIndices: Set<Int> = []
@@ -595,13 +669,19 @@ struct CardAppear: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 12)
+            .offset(y: shown ? 0 : 16)
+            .scaleEffect(shown ? 1 : 0.985, anchor: .top)
+            .blur(radius: shown ? 0 : 3)
             .onAppear {
                 guard !shown else { return }
                 Self.playedIndices.insert(index)
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.9)
-                    .delay(Double(min(index, 4)) * 0.04)) {
+                if reduceMotion {
                     shown = true
+                } else {
+                    withAnimation(.spring(response: 0.55, dampingFraction: 0.90)
+                        .delay(Double(min(index, 5)) * 0.05)) {
+                        shown = true
+                    }
                 }
             }
     }

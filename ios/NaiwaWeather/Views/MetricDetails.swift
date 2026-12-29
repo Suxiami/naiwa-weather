@@ -151,6 +151,7 @@ struct MetricDetailView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(28)
         .presentationDragIndicator(.visible)
     }
 
@@ -498,6 +499,7 @@ struct MetricGridEditorView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationCornerRadius(28)
         .presentationDragIndicator(.visible)
     }
 
