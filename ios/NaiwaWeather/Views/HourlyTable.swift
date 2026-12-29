@@ -562,7 +562,7 @@ struct HourlyTableCard: View {
                 tableBody
                 legendRow
             }
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear {

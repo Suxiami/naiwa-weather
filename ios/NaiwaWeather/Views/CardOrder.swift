@@ -106,6 +106,7 @@ struct CardOrderEditorView: View {
             }
         }
         .navigationTitle("首页卡片")
+        .wListStyle()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
     }

@@ -47,15 +47,15 @@ struct ContentView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             mainContent
-                .tabItem { Label("天气", systemImage: "cloud.sun.fill") }
+                .tabItem { Label("天气", systemImage: "cloud.sun") }
                 .tag(0)
             dataTab
-                .tabItem { Label("数据", systemImage: "chart.bar.fill") }
+                .tabItem { Label("数据", systemImage: "chart.bar") }
                 .tag(1)
             SettingsView(viewModel: viewModel) {
                 Task { await viewModel.configurationDidChange() }
             }
-            .tabItem { Label("设置", systemImage: "gearshape.fill") }
+            .tabItem { Label("设置", systemImage: "gearshape") }
             .tag(2)
         }
         .tint(WTheme.green)
@@ -146,15 +146,21 @@ struct ContentView: View {
                     phase: backgroundPhase,
                     animated: SharedStore.effectsEnabled
                 )
-                .frame(height: 560)
+                .frame(height: 660)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(
+                        colors: [Color.clear, WTheme.page],
+                        startPoint: .top, endPoint: .bottom)
+                    .frame(height: 170)
+                }
                 .clipped()
+                .ignoresSafeArea(.container, edges: .top)
                 scrollContent
+                topBar
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbar { toolbarContent }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
@@ -185,8 +191,8 @@ struct ContentView: View {
                         .padding(.top, 12)
                 }
             }
-            .padding(.top, 44)
-            .padding(.bottom, 24)
+            .padding(.top, 54)
+            .padding(.bottom, 104)
         }
         .scrollIndicators(.hidden)
         .onScrollPhaseChange { _, phase in
@@ -214,34 +220,59 @@ struct ContentView: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
+    private var topBar: some View {
+        HStack {
+            Button {
+                Haptics.tap()
+                Task { await viewModel.refresh(force: true) }
+            } label: {
+                Group {
+                    if viewModel.isLoading {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Color.white)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(Color.white)
+                .frame(width: 36, height: 36)
+                .background(Color.black.opacity(0.22), in: Circle())
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.isLoading)
+            .accessibilityLabel("刷新")
+            Spacer()
             Button {
                 Haptics.tap()
                 showCities = true
             } label: {
-                Image(systemName: "building.2.fill")
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color.white)
+                    .frame(width: 36, height: 36)
+                    .background(Color.black.opacity(0.22), in: Circle())
+                .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
             }
-            .accessibilityLabel("城市")
+            .buttonStyle(.plain)
+            .accessibilityLabel("城市列表")
         }
-        if viewModel.isLoading {
-            ToolbarItem(placement: .topBarLeading) {
-                ProgressView()
-                    .tint(Color.white)
-            }
-        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
     }
 
     @ViewBuilder
     private func heroContent(response: WeatherResponse) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             header(response: response)
             fourGrid(response: response)
         }
         .padding(.horizontal, 12)
-        .padding(.bottom, 16)
+        .padding(.bottom, 14)
     }
 
     private func cardSheet(response: WeatherResponse) -> some View {
@@ -261,6 +292,13 @@ struct ContentView: View {
                 topLeadingRadius: 20, bottomLeadingRadius: 0,
                 bottomTrailingRadius: 0, topTrailingRadius: 20,
                 style: .continuous))
+        .overlay(alignment: .top) {
+            UnevenRoundedRectangle(
+                topLeadingRadius: 20, bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0, topTrailingRadius: 20,
+                style: .continuous)
+            .strokeBorder(WTheme.line, lineWidth: 0.5)
+        }
     }
 
     @ViewBuilder
@@ -292,7 +330,7 @@ struct ContentView: View {
                             .font(.subheadline)
                             .foregroundStyle(Color.primary.opacity(0.75))
                     }
-                    .padding(16)
+                    .padding(14)
                 }
             }
         case .air:
@@ -325,8 +363,8 @@ struct ContentView: View {
                     } else {
                         GlassCard {
                             VStack(spacing: 10) {
-                                Image(systemName: "chart.bar.fill")
-                                    .font(.system(size: 36))
+                                Image(systemName: "chart.bar")
+                                    .font(.system(size: 30))
                                     .foregroundStyle(WTheme.green)
                                 Text("暂无数据")
                                     .font(.headline)
@@ -340,7 +378,9 @@ struct ContentView: View {
                         }
                     }
                 }
-                .padding(12)
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 104)
             }
             .background(WTheme.page.ignoresSafeArea())
             .navigationTitle("数据")
@@ -356,8 +396,8 @@ struct ContentView: View {
         GlassCard {
             VStack(spacing: 14) {
                 Image(systemName: "cloud.sun.fill")
-                    .font(.system(size: 52))
-                    .foregroundStyle(.yellow)
+                    .font(.system(size: 44))
+                    .foregroundStyle(WTheme.green)
                 Text("W")
                     .font(.title.weight(.semibold))
                     .foregroundStyle(Color.primary)
@@ -406,7 +446,7 @@ struct ContentView: View {
         GlassCard {
             VStack(spacing: 12) {
                 Image(systemName: "cloud.slash.fill")
-                    .font(.system(size: 40))
+                    .font(.system(size: 34))
                     .foregroundStyle(Color.primary.opacity(0.8))
                 Text("暂无天气数据")
                     .font(.headline)
@@ -437,118 +477,105 @@ struct ContentView: View {
         }
     }
 
-    private func consensusBadgeText(response: WeatherResponse) -> String {
+    private func consensusLineText(response: WeatherResponse) -> String {
         let sources = response.current?.sources ?? []
         let measured = sources.filter { $0.note == nil }.count
         let count = measured > 0 ? measured : sources.count
-        if let votes = response.current?.votes, count > 0 {
-            return "\(count) 家实测投票 · 共识 \(votes) 票"
+        var parts: [String] = []
+        if count > 0 { parts.append("\(count) 家实测投票") }
+        if let conf = ConfidenceCalc.current(response.current) {
+            parts.append("置信度 \(conf.percent)%")
         }
-        if count > 0 { return "\(count) 家实测投票" }
-        return "多源共识"
+        if let updated = WeatherFormat.timeLabel(
+            iso8601: response.updatedAt,
+            utcOffsetSeconds: response.utcOffsetSeconds) {
+            parts.append("\(updated) 更新")
+        }
+        return parts.isEmpty ? "多源共识" : parts.joined(separator: " · ")
     }
 
     private func header(response: WeatherResponse) -> some View {
         let current = response.current
         let today = response.daily?.first
-        return VStack(spacing: 2) {
-            HStack(spacing: 4) {
+        return VStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Image(systemName: "location.fill")
-                    .font(.footnote)
+                    .font(.caption)
+                    .foregroundStyle(Color.white.opacity(0.75))
                 Text(viewModel.placeName)
-                    .font(.title2.weight(.medium))
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
             }
             .foregroundStyle(Color.white)
 
-            if let detail = viewModel.placeDetail, detail != viewModel.placeName {
-                Text(detail)
-                    .font(.footnote)
+            if let note = viewModel.locationNote {
+                Text(note)
+                    .font(.caption)
                     .foregroundStyle(Color.white.opacity(0.75))
             }
 
-            if let note = viewModel.locationNote {
-                Text(note)
-                    .font(.footnote)
-                    .foregroundStyle(Color.white.opacity(0.8))
-            }
-
-            bigTemperature(current?.temp)
-
-            if let feels = current?.feelsLike {
-                Text("体感 \(WeatherFormat.temp(feels))")
-                    .font(.headline.weight(.semibold).monospacedDigit())
-                    .contentTransition(.numericText())
-                    .animation(.spring(response: 0.6, dampingFraction: 0.85), value: feels)
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.22), in: Capsule())
-                    .padding(.top, 2)
-            }
-
-            Button {
-                Haptics.tap()
-                showCurrentDetail = true
-            } label: {
-                HStack(spacing: 8) {
-                    Text(current?.condition ?? "--")
-                        .font(.title3.weight(.medium))
-                    if let conf = ConfidenceCalc.current(current) {
-                        ConfidenceTag(confidence: conf)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.white.opacity(0.6))
+            HStack(alignment: .lastTextBaseline, spacing: 10) {
+                bigTemperature(current?.temp)
+                if let feels = current?.feelsLike {
+                    Text("体感 \(WeatherFormat.temp(feels))")
+                        .font(.headline.weight(.semibold).monospacedDigit())
+                        .contentTransition(.numericText())
+                        .animation(.spring(response: 0.6, dampingFraction: 0.85), value: feels)
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.18), in: Capsule())
                 }
-                .foregroundStyle(Color.white)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
 
-            if let today {
-                Text("最高 \(WeatherFormat.temp(today.tmax))  最低 \(WeatherFormat.temp(today.tmin))")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.white.opacity(0.9))
+            HStack(spacing: 8) {
+                Text(current?.condition ?? "--")
+                    .font(.title3.weight(.medium))
+                if let today {
+                    Text("最高 \(WeatherFormat.temp(today.tmax)) · 最低 \(WeatherFormat.temp(today.tmin))")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(0.88))
+                }
             }
+            .foregroundStyle(Color.white)
 
             Button {
                 Haptics.tap()
                 showCurrentDetail = true
             } label: {
-                ConsensusBadge(text: consensusBadgeText(response: response), onDark: true)
+                HStack(spacing: 4) {
+                    Text(consensusLineText(response: response))
+                        .font(.caption.monospacedDigit())
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                }
+                .foregroundStyle(Color.white.opacity(0.78))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.14), in: Capsule())
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .padding(.top, 4)
-
-            if let updated = WeatherFormat.timeLabel(
-                iso8601: response.updatedAt,
-                utcOffsetSeconds: response.utcOffsetSeconds
-            ) {
-                Text("\(updated) 更新")
-                    .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.7))
-            }
-
+            .accessibilityLabel("查看投票与置信度详情")
         }
-        .padding(.top, 12)
-        .padding(.bottom, 4)
+        .padding(.top, 2)
+        .padding(.bottom, 2)
     }
 
     private func bigTemperature(_ temp: Double?) -> some View {
-        HStack(alignment: .top, spacing: 1) {
+        HStack(alignment: .top, spacing: 0) {
             Text(WeatherFormat.tempValue(temp))
-                .font(.system(size: 92, weight: .semibold, design: .rounded))
-                .tracking(-2)
+                .font(.system(size: 88, weight: .semibold, design: .rounded))
+                .tracking(-1)
                 .contentTransition(.numericText())
                 .animation(.spring(response: 0.6, dampingFraction: 0.85), value: temp)
             Text("°")
-                .font(.system(size: 46, weight: .semibold, design: .rounded))
-                .padding(.top, 10)
+                .font(.system(size: 36, weight: .semibold, design: .rounded))
+                .padding(.top, 16)
         }
         .foregroundStyle(Color.white)
         .lineLimit(1)
         .minimumScaleFactor(0.65)
-        .padding(.leading, 24)
         .accessibilityLabel("当前温度 \(WeatherFormat.temp(temp))")
     }
 
@@ -641,13 +668,13 @@ struct ContentView: View {
         let badge = badgeParts.isEmpty ? nil : badgeParts.joined(separator: "+")
         return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
-                CardTitle(text: "未来2小时降水", systemImage: "cloud.rain.fill",
+                CardTitle(text: "未来2小时降水", systemImage: "cloud.rain",
                           badge: badge)
                 HStack(spacing: 10) {
                     Image(systemName: Self.precipIcon(headline))
-                        .font(.system(size: 20))
-                        .foregroundStyle(Color(red: 0.25, green: 0.60, blue: 0.95))
-                        .frame(width: 34, height: 28)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(WTheme.green)
+                        .frame(width: 24, height: 24)
                         .layoutPriority(1)
                     Text(headline)
                         .font(.subheadline.weight(.medium))
@@ -655,7 +682,7 @@ struct ContentView: View {
                     Spacer()
                 }
                 if let subline {
-                    Label(subline, systemImage: "drop.fill")
+                    Label(subline, systemImage: "drop")
                         .font(.footnote)
                         .foregroundStyle(Color.primary.opacity(0.85))
                 }
@@ -664,21 +691,21 @@ struct ContentView: View {
                                       utcOffsetSeconds: response.utcOffsetSeconds)
                 }
             }
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private static func precipIcon(_ text: String) -> String {
-        if text.contains("雪") { return "cloud.snow.fill" }
+        if text.contains("雪") { return "cloud.snow" }
         if text.contains("无雨") || text.contains("无降水") || text.contains("没雨") {
-            return text.contains("晴") ? "sun.max.fill" : "cloud.sun.fill"
+            return text.contains("晴") ? "sun.max" : "cloud.sun"
         }
-        if text.contains("雨") { return "cloud.rain.fill" }
-        if text.contains("多云") { return "cloud.sun.fill" }
-        if text.contains("晴") { return "sun.max.fill" }
-        if text.contains("阴") { return "cloud.fill" }
-        return "cloud.fill"
+        if text.contains("雨") { return "cloud.rain" }
+        if text.contains("多云") { return "cloud.sun" }
+        if text.contains("晴") { return "sun.max" }
+        if text.contains("阴") { return "cloud" }
+        return "cloud"
     }
 
     private func fourGrid(response: WeatherResponse) -> some View {
@@ -692,23 +719,29 @@ struct ContentView: View {
 
     private func metricButton(kind: MetricKind, slot: Int, response: WeatherResponse) -> some View {
         let card = kind.cardValue(response: response)
+        let meter = metricMeter(kind: kind, response: response)
         return Button {
             Haptics.tap()
             selectedMetric = kind
         } label: {
-            GlassCard {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Label(kind.title, systemImage: kind.systemImage)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color.primary.opacity(0.75))
+            GlassCard(onHero: true) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 5) {
+                        Image(systemName: kind.systemImage)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(WTheme.green)
+                            .frame(width: 16)
+                        Text(kind.title)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Color.primary.opacity(0.72))
+                            .lineLimit(1)
                         Spacer()
                         Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.primary.opacity(0.5))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.primary.opacity(0.45))
                     }
                     Text(card.value)
-                        .font(.title2.weight(.semibold).monospacedDigit())
+                        .font(.title3.weight(.semibold).monospacedDigit())
                         .contentTransition(.numericText())
                         .animation(.spring(response: 0.6, dampingFraction: 0.85), value: card.value)
                         .foregroundStyle(Color.primary)
@@ -716,11 +749,20 @@ struct ContentView: View {
                         .minimumScaleFactor(0.8)
                     Text(card.sub.isEmpty ? " " : card.sub)
                         .font(.caption)
-                        .foregroundStyle(Color.primary.opacity(0.75))
+                        .foregroundStyle(Color.primary.opacity(0.72))
                         .lineLimit(1)
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.primary.opacity(0.14))
+                            Capsule().fill(meter.color)
+                                .frame(width: max(6, proxy.size.width * meter.fraction))
+                        }
+                    }
+                    .frame(height: 4)
+                    .padding(.top, 3)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
             }
         }
         .buttonStyle(.plain)
@@ -748,6 +790,38 @@ struct ContentView: View {
         }
     }
 
+    private func metricMeter(kind: MetricKind,
+                             response: WeatherResponse) -> (fraction: CGFloat, color: Color) {
+        func clamp(_ v: Double) -> CGFloat { CGFloat(min(max(v, 0.04), 1)) }
+        let extras = response.extras
+        switch kind {
+        case .uv:
+            let uv = extras?.uvIndex ?? response.daily?.first?.uvMax ?? 0
+            return (clamp(uv / 11), uv < 3 ? WTheme.green : (uv < 6 ? .yellow : .orange))
+        case .wind:
+            let gust = extras?.windGustKmh ?? response.current?.windKmh ?? 0
+            return (clamp(gust / 60), gust < 30 ? WTheme.green : .orange)
+        case .humidity:
+            return (clamp((response.current?.humidity ?? 0) / 100), .blue)
+        case .air:
+            let aqi = response.airQuality?.aqi ?? 0
+            return (clamp(aqi / 200), aqi <= 50 ? WTheme.green : (aqi <= 100 ? .yellow : .orange))
+        case .feels:
+            let feels = response.current?.feelsLike ?? 0
+            return (clamp((feels + 10) / 50), WTheme.green)
+        case .rain:
+            return (clamp((response.hourly?.first?.rainProb ?? 0) / 100), .blue)
+        case .sun:
+            return (0.5, .yellow)
+        case .pressure:
+            return (clamp(((extras?.pressure ?? 1013) - 960) / 100), WTheme.green)
+        case .visibility:
+            return (clamp((extras?.visibilityKm ?? 0) / 25), WTheme.green)
+        case .dewPoint:
+            return (clamp(((extras?.dewPoint ?? 0) + 10) / 40), .blue)
+        }
+    }
+
     private func replaceMetric(slot: Int, with kind: MetricKind) {
         Haptics.tap()
         if let other = metricKinds.firstIndex(of: kind), other != slot {
@@ -763,7 +837,7 @@ struct ContentView: View {
                 CardTitle(text: "专业数据", systemImage: "gauge.with.dots.needle.33percent")
                 metricGrid(response: response)
             }
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -845,7 +919,7 @@ struct ContentView: View {
     }
 
     private func metricCell(title: String, systemImage: String, value: String) -> some View {
-        GlassCard {
+        ZStack {
             VStack(alignment: .leading, spacing: 8) {
                 Label(title, systemImage: systemImage)
                     .font(.footnote.weight(.semibold))
@@ -856,8 +930,9 @@ struct ContentView: View {
                     .animation(.spring(response: 0.6, dampingFraction: 0.85), value: value)
                     .foregroundStyle(Color.primary)
             }
-            .padding(14)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(WTheme.cardAlt, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 
@@ -879,7 +954,7 @@ struct ContentView: View {
                     .popover(isPresented: $showSourceInfo) {
                         Text("这里列的是本次实际参与共识的数据源，福建气象（知天气）只在龙岩本地范围内参与；某家异常时其余源照常出结果。")
                             .font(.subheadline)
-                            .padding(16)
+                            .padding(14)
                             .frame(width: 260)
                             .fixedSize(horizontal: false, vertical: true)
                             .presentationCompactAdaptation(.popover)
@@ -932,7 +1007,7 @@ struct ContentView: View {
                         .foregroundStyle(Color.primary.opacity(0.7))
                 }
             }
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -966,7 +1041,7 @@ struct ContentView: View {
                 }
                 Divider().overlay(WTheme.line)
                 HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "tshirt.fill").foregroundStyle(.yellow)
+                    Image(systemName: "tshirt.fill").foregroundStyle(WTheme.green)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("穿衣：\(clothing.title)")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
@@ -996,7 +1071,7 @@ struct ContentView: View {
                                              utcOffsetSeconds: response.utcOffsetSeconds)
                     }
                 }
-                .padding(16)
+                .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if hourly.count >= 2 {
@@ -1007,7 +1082,7 @@ struct ContentView: View {
                     AirQualityHourlyView(points: hourly,
                                          utcOffsetSeconds: response.utcOffsetSeconds)
                 }
-                .padding(16)
+                .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -1094,7 +1169,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

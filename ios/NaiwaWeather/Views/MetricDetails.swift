@@ -47,14 +47,16 @@ enum MetricKind: String, Identifiable, CaseIterable {
             return (WeatherFormat.percent(response.current?.humidity),
                     "露点 \(WeatherFormat.temp(extras?.dewPoint))")
         case .air:
-            return (response.airQuality?.aqi.map { "AQI \(Int($0.rounded()))" } ?? "--",
-                    response.airQuality?.category ?? "")
+            return (response.airQuality?.aqi.map { "\(Int($0.rounded()))" } ?? "--",
+                    ["AQI", response.airQuality?.category].compactMap { $0 }.joined(separator: " · "))
         case .uv:
             let hour = Calendar.current.component(.hour, from: Date())
             let uv = (hour < 6 || hour >= 19) ? 0 : (extras?.uvIndex ?? response.daily?.first?.uvMax)
             let peak = response.daily?.first?.uvMax
-            return (uv.map { "\(Int($0.rounded())) \(Self.uvLevel($0))" } ?? "--",
-                    peak.map { "今日峰值 \(Int($0.rounded()))" } ?? "")
+            return (uv.map { "\(Int($0.rounded()))" } ?? "--",
+                    [uv.map { Self.uvLevel($0) },
+                     peak.map { "今日峰值 \(Int($0.rounded()))" }]
+                        .compactMap { $0 }.joined(separator: " · "))
         case .rain:
             let now = response.hourly?.first?.rainProb
             let today = response.daily?.first?.rainProb
@@ -140,6 +142,7 @@ struct MetricDetailView: View {
                 extraSections
             }
             .navigationTitle(kind.title)
+            .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -486,6 +489,7 @@ struct MetricGridEditorView: View {
                 }
             }
             .navigationTitle("编辑四宫格")
+            .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

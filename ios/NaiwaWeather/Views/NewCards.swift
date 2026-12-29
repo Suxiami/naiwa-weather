@@ -8,7 +8,7 @@ struct TempChangeCard: View {
            let tmax = today.tmax, let ymax = y.tmax {
             let diff = tmax - ymax
             if abs(diff) >= 2 {
-                GlassCard(cornerRadius: 16) {
+                GlassCard() {
                     HStack(spacing: 12) {
                         Image(systemName: diff < 0 ? "thermometer.snowflake" : "thermometer.sun.fill")
                             .font(.title2)
@@ -85,7 +85,7 @@ struct TodayTomorrowCard: View {
             Haptics.tap()
             onSelect(day)
         } label: {
-            GlassCard(cornerRadius: 18) {
+            GlassCard() {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.85))
@@ -277,7 +277,7 @@ struct DailyScrollCard: View {
                     }
                     .frame(height: cardHeight)
                 }
-                .padding(16)
+                .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -518,7 +518,7 @@ struct DailyListCard: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(.easeInOut(duration: 0.25), value: link.dayIndex)
         }
@@ -599,7 +599,7 @@ struct SunMoonCard: View {
                                 scale: response.extras?.windScale,
                                 gustKmh: response.extras?.windGustKmh)
             }
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -725,7 +725,7 @@ struct NearbyStationsCard: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .sheet(item: $selected) { station in
@@ -805,6 +805,7 @@ struct StationDetailView: View {
                 }
             }
             .navigationTitle("气象站详情")
+            .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -841,7 +842,7 @@ struct HistoryCard: View {
                 CardTitle(text: "历史天气 · 近一年月均温", systemImage: "chart.line.uptrend.xyaxis")
                 historyContent
             }
-            .padding(16)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
 

@@ -155,7 +155,7 @@ struct ConfidenceTag: View {
         .foregroundStyle(Color.white)
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(confidence.color.opacity(0.40), in: Capsule())
+        .background(Color.white.opacity(0.18), in: Capsule())
     }
 }
 

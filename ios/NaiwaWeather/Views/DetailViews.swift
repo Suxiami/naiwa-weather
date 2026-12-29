@@ -72,6 +72,7 @@ struct HourlyDetailView: View {
                 }
             }
             .navigationTitle(WeatherFormat.hourLabel(unixTime: hour.time, utcOffsetSeconds: utcOffsetSeconds))
+            .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -185,6 +186,7 @@ struct DailyDetailView: View {
             .navigationTitle(
                 "\(WeatherFormat.weekdayLabel(dateString: day.date, isToday: isToday)) \(WeatherFormat.monthDayLabel(dateString: day.date))"
             )
+            .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -303,6 +305,7 @@ struct CurrentDetailView: View {
                 }
             }
             .navigationTitle("当前天气详情")
+            .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -400,6 +403,7 @@ struct SourceDetailView: View {
                 if !debugEntries.isEmpty { debugSection }
             }
             .navigationTitle(SourceLabel.displayName(status.source))
+            .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

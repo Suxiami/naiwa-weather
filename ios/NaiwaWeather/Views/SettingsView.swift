@@ -123,6 +123,7 @@ struct SettingsView: View {
             .onChange(of: hapticsEnabled) { _, v in SharedStore.hapticsEnabled = v }
             .onChange(of: effectsEnabled) { _, v in SharedStore.effectsEnabled = v }
             .navigationTitle("设置")
+            .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -326,6 +327,7 @@ struct DebugLogView: View {
             }
         }
         .navigationTitle("日志")
+        .wListStyle()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if snapshot == nil { snapshot = liveDebug } }
         .transaction { $0.animation = nil }

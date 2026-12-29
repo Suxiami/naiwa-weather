@@ -41,23 +41,49 @@ enum WTheme {
 
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat
+    var onHero: Bool
     let content: Content
 
-    init(cornerRadius: CGFloat = 12, @ViewBuilder content: () -> Content) {
+    init(cornerRadius: CGFloat = 12, onHero: Bool = false,
+         @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
+        self.onHero = onHero
         self.content = content()
     }
 
     var body: some View {
         content
             .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(WTheme.card)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(WTheme.line, lineWidth: 0.5)
-                    }
+                if onHero {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(Color.primary.opacity(0.06))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                        }
+                } else {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(WTheme.card)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .strokeBorder(WTheme.line, lineWidth: 0.5)
+                        }
+                }
             }
+    }
+}
+
+extension View {
+    func wListStyle() -> some View {
+        self
+            .scrollContentBackground(.hidden)
+            .contentMargins(.bottom, 96, for: .scrollContent)
+            .background(WTheme.page.ignoresSafeArea())
+            .tint(WTheme.green)
     }
 }
 
@@ -67,14 +93,15 @@ struct ConsensusBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.semibold).monospacedDigit())
-            .foregroundStyle(onDark ? Color.white : WTheme.green)
+            .font(.caption2.weight(.medium).monospacedDigit())
+            .foregroundStyle(onDark ? Color.white.opacity(0.92) : WTheme.textSub)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(
-                onDark ? Color.white.opacity(0.22) : WTheme.green.opacity(0.12),
+                onDark ? Color.white.opacity(0.18) : WTheme.cardAlt,
                 in: Capsule())
             .lineLimit(1)
+            .minimumScaleFactor(0.85)
     }
 }
 
@@ -84,10 +111,15 @@ struct CardTitle: View {
     var badge: String? = nil
 
     var body: some View {
-        HStack(spacing: 8) {
-            Label(text, systemImage: systemImage)
-                .font(.system(size: 18, weight: .semibold))
+        HStack(spacing: 7) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(WTheme.green)
+                .frame(width: 20)
+            Text(text)
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(WTheme.textMain)
+                .lineLimit(1)
             Spacer(minLength: 8)
             if let badge, !badge.isEmpty {
                 ConsensusBadge(text: badge)

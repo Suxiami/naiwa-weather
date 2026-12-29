@@ -23,7 +23,7 @@ struct CitySearchView: View {
                             Label("跟随定位", systemImage: "location.fill")
                             Spacer()
                             if viewModel.selectedCity == nil {
-                                Image(systemName: "checkmark").foregroundStyle(.blue)
+                                Image(systemName: "checkmark").foregroundStyle(WTheme.green)
                             }
                         }
                     }
@@ -34,10 +34,10 @@ struct CitySearchView: View {
                             dismiss()
                         } label: {
                             HStack {
-                                cityRow(city: city, systemImage: "building.2.fill")
+                                cityRow(city: city, systemImage: "mappin.and.ellipse")
                                 Spacer()
                                 if viewModel.selectedCity?.id == city.id {
-                                    Image(systemName: "checkmark").foregroundStyle(.blue)
+                                    Image(systemName: "checkmark").foregroundStyle(WTheme.green)
                                 }
                             }
                         }
@@ -81,6 +81,7 @@ struct CitySearchView: View {
                 }
             }
             .navigationTitle("城市")
+            .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "搜区县/城市，如：思明区、漳平、新罗区")
             .searchSuggestions {

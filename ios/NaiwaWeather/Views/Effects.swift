@@ -179,11 +179,19 @@ private enum SkyPainter {
                 startPoint: CGPoint(x: 0, y: size.height * 0.62),
                 endPoint: CGPoint(x: 0, y: size.height)))
 
-        if phase == .night, category == .clear || category == .partly || category == .unknown {
-            drawStars(context: &context, size: size, alphaScale: 1)
-        } else if phase == .twilight,
-                  category == .clear || category == .partly || category == .unknown {
-            drawStars(context: &context, size: size, alphaScale: 0.3)
+        if phase == .night {
+            switch category {
+            case .clear:
+                drawStars(context: &context, size: size, count: 90, alphaScale: 1)
+            case .partly:
+                drawStars(context: &context, size: size, count: 26, alphaScale: 0.45)
+            case .unknown:
+                drawStars(context: &context, size: size, count: 40, alphaScale: 0.6)
+            default:
+                break
+            }
+        } else if phase == .twilight, category == .clear {
+            drawStars(context: &context, size: size, count: 36, alphaScale: 0.3)
         }
 
         drawCelestial(context: &context, size: size, category: category, phase: phase)
@@ -202,8 +210,8 @@ private enum SkyPainter {
     }
 
     static func drawStars(context: inout GraphicsContext, size: CGSize,
-                          alphaScale: Double) {
-        for i in 0..<90 {
+                          count: Int, alphaScale: Double) {
+        for i in 0..<count {
             let x = rand(i, 2) * Double(size.width)
             let y = pow(rand(i, 3), 1.4) * Double(size.height) * 0.72
             let r = 0.4 + rand(i, 4) * 0.9
@@ -239,8 +247,10 @@ private enum SkyPainter {
                         radius: 36, strength: 0.85)
             }
         case .night:
-            if category == .clear || category == .partly || category == .unknown {
-                drawMoon(context: &context, size: size)
+            if category == .clear || category == .unknown {
+                drawMoon(context: &context, size: size, strength: 1)
+            } else if category == .partly {
+                drawMoon(context: &context, size: size, strength: 0.45)
             }
         }
     }
@@ -262,13 +272,13 @@ private enum SkyPainter {
                 center: center, startRadius: 0, endRadius: radius))
     }
 
-    static func drawMoon(context: inout GraphicsContext, size: CGSize) {
+    static func drawMoon(context: inout GraphicsContext, size: CGSize, strength: Double) {
         let center = CGPoint(x: size.width * 0.84, y: size.height * 0.10)
         let radius: CGFloat = 18
         softCircle(context: &context, center: center, radius: radius * 5.0,
-                   color: rgb(176, 200, 255), alpha: 0.20)
+                   color: rgb(176, 200, 255), alpha: 0.20 * strength)
         softCircle(context: &context, center: center, radius: radius * 2.4,
-                   color: rgb(214, 230, 255), alpha: 0.24)
+                   color: rgb(214, 230, 255), alpha: 0.24 * strength)
         let disc = CGRect(x: center.x - radius, y: center.y - radius,
                           width: radius * 2, height: radius * 2)
         context.fill(
@@ -321,7 +331,7 @@ private enum DynamicSky {
                      category: WeatherStyle.Category,
                      phase: WeatherBackgroundView.Phase,
                      condition: String?) {
-        if phase == .night, category == .clear || category == .partly || category == .unknown {
+        if phase == .night, category == .clear {
             drawTwinkle(context: &context, size: size, t: t)
         }
         drawClouds(context: &context, size: size, t: t, category: category, phase: phase)
@@ -381,11 +391,11 @@ private enum DynamicSky {
             cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 200,
                        count: 4, yRange: 0.03...0.32,
                        widthRange: 220...360, speed: 5,
-                       alpha: phase == .night ? 0.14 : 0.30)
+                       alpha: phase == .night ? 0.22 : 0.30)
             cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 300,
                        count: 3, yRange: 0.12...0.46,
                        widthRange: 340...560, speed: 10,
-                       alpha: phase == .night ? 0.11 : 0.24)
+                       alpha: phase == .night ? 0.18 : 0.24)
         case .overcast, .fog:
             cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 400,
                        count: 6, yRange: -0.02...0.38,
