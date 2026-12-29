@@ -35,6 +35,7 @@ struct WeatherResponse: Codable, Equatable {
     var extremeText: String? = nil
 
     var fjArea: FjAreaInfo? = nil
+    var attributions: [String]? = nil
 }
 
 struct AstronomyInfo: Codable, Equatable {

@@ -922,10 +922,15 @@ struct ContentView: View {
                         .accessibilityLabel("\(SourceLabel.displayName(status.source))详情")
                     }
                 }
-                Text("数据来源：和风天气、彩云天气、GRAPES 中国气象局、心知天气、福建气象（知天气）、中央气象台站实况、ECMWF 欧洲、GFS 美国、ICON 德国、GSM 日本、MET 挪威")
+                Text("数据来源：和风天气、彩云天气、GRAPES 中国气象局、心知天气、福建气象（知天气）、中央气象台站实况、ECMWF 欧洲、GFS 美国、ICON 德国、GSM 日本、MET 挪威、Visual Crossing")
                     .font(.footnote)
                     .foregroundStyle(Color.primary.opacity(0.7))
                     .padding(.top, 2)
+                ForEach(response.attributions ?? [], id: \.self) { line in
+                    Text(line)
+                        .font(.footnote)
+                        .foregroundStyle(Color.primary.opacity(0.7))
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -22,6 +22,9 @@ enum SharedStore {
         static let metricGridKinds = "metricGridKinds"
         static let homeCardOrder = "homeCardOrder"
         static let homeCardHidden = "homeCardHidden"
+        static let aiBaseURL = "aiBaseURL"
+        static let aiModel = "aiModel"
+        static let aiFormat = "aiFormat"
     }
 
     static let fallbackLatitude = 25.07485
@@ -168,6 +171,19 @@ enum SharedStore {
     static var homeCardHiddenRaws: [String]? {
         get { defaults.stringArray(forKey: Key.homeCardHidden) }
         set { defaults.set(newValue, forKey: Key.homeCardHidden) }
+    }
+
+    static var aiBaseURL: String {
+        get { defaults.string(forKey: Key.aiBaseURL) ?? "" }
+        set { defaults.set(newValue, forKey: Key.aiBaseURL) }
+    }
+    static var aiModel: String {
+        get { defaults.string(forKey: Key.aiModel) ?? "" }
+        set { defaults.set(newValue, forKey: Key.aiModel) }
+    }
+    static var aiFormatRaw: String {
+        get { defaults.string(forKey: Key.aiFormat) ?? "openai" }
+        set { defaults.set(newValue, forKey: Key.aiFormat) }
     }
 
     static var cachedAt: Date? {
