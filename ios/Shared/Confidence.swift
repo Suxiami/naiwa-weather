@@ -146,3 +146,54 @@ enum ConfidenceCalc {
         min(max(v, 0), 1)
     }
 }
+
+struct ConfidenceSectionView: View {
+    let confidence: Confidence
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("置信度")
+                    .font(.headline)
+                Text("\(confidence.percent)%")
+                    .font(.title2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(confidence.color)
+                Text(confidence.level)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            scoreBar(title: "状况一致", score: confidence.conditionScore)
+            scoreBar(title: "温度离散", score: confidence.tempScore)
+            scoreBar(title: "降雨分歧", score: confidence.rainScore)
+            ForEach(confidence.explanationLines.indices, id: \.self) { i in
+                Text(confidence.explanationLines[i])
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func scoreBar(title: String, score: Double?) -> some View {
+        if let score {
+            HStack(spacing: 10) {
+                Text(title)
+                    .font(.subheadline)
+                    .frame(width: 64, alignment: .leading)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.secondary.opacity(0.18))
+                        Capsule().fill(confidence.color)
+                            .frame(width: proxy.size.width * CGFloat(min(max(score, 0), 1)))
+                    }
+                }
+                .frame(height: 8)
+                Text("\(Int((score * 100).rounded())) 分")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 52, alignment: .trailing)
+            }
+        }
+    }
+}
