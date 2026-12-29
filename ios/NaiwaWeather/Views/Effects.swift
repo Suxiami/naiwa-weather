@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 
+
 struct WeatherBackgroundView: View {
     enum Phase: Equatable {
         case day
@@ -24,12 +25,17 @@ struct WeatherBackgroundView: View {
     }
 
     private var motionEnabled: Bool {
+
         animated && !reduceMotion
+            && !ProcessInfo.processInfo.isLowPowerModeEnabled
+            && ProcessInfo.processInfo.thermalState != .serious
+            && ProcessInfo.processInfo.thermalState != .critical
     }
 
     private var isFrozen: Bool {
         paused || scenePhase != .active
     }
+
 
     private var frameInterval: Double {
         switch category {
@@ -66,6 +72,7 @@ struct WeatherBackgroundView: View {
     }
 }
 
+
 struct WeatherBackgroundLayer: View {
     @ObservedObject var activity: ScrollActivity
     let condition: String?
@@ -81,6 +88,7 @@ struct WeatherBackgroundLayer: View {
                               paused: activity.isScrolling)
     }
 }
+
 
 private struct StaticSkyLayer: View, Equatable {
     let condition: String?
@@ -111,10 +119,12 @@ private struct StaticSkyLayer: View, Equatable {
     }
 }
 
+
 private enum SkyPainter {
     static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color {
         Color(red: r / 255, green: g / 255, blue: b / 255)
     }
+
 
     static func rand(_ seed: Int, _ salt: Double) -> Double {
         let x = sin(Double(seed) * 127.1 + salt * 311.7) * 43758.5453
@@ -125,6 +135,7 @@ private enum SkyPainter {
         let r = value.truncatingRemainder(dividingBy: modulus)
         return r >= 0 ? r : r + modulus
     }
+
 
     static func skyStops(category: WeatherStyle.Category,
                          phase: WeatherBackgroundView.Phase) -> [Color] {
@@ -179,6 +190,7 @@ private enum SkyPainter {
                                   startPoint: CGPoint(x: size.width / 2, y: 0),
                                   endPoint: CGPoint(x: size.width / 2, y: size.height)))
 
+
         context.fill(
             Path(CGRect(x: 0, y: size.height * 0.62,
                         width: size.width, height: size.height * 0.38)),
@@ -214,6 +226,7 @@ private enum SkyPainter {
 
         drawVignetteAndGrain(context: &context, size: size, phase: phase)
 
+
         context.fill(
             Path(CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.14)),
             with: .linearGradient(
@@ -221,6 +234,7 @@ private enum SkyPainter {
                 startPoint: .zero,
                 endPoint: CGPoint(x: 0, y: size.height * 0.14)))
     }
+
 
     static func drawColorFields(context: inout GraphicsContext, size: CGSize,
                                 category: WeatherStyle.Category,
@@ -266,6 +280,7 @@ private enum SkyPainter {
                 with: .color(Color.white.opacity(a)))
         }
     }
+
 
     static func drawStars(context: inout GraphicsContext, size: CGSize,
                           count: Int, alphaScale: Double) {
@@ -313,6 +328,7 @@ private enum SkyPainter {
         }
     }
 
+
     static func drawSun(context: inout GraphicsContext, size: CGSize,
                         center: CGPoint, radius: CGFloat, strength: Double) {
         softCircle(context: &context, center: center, radius: radius * 6.5,
@@ -329,6 +345,7 @@ private enum SkyPainter {
                                   rgb(255, 214, 120)]),
                 center: center, startRadius: 0, endRadius: radius))
     }
+
 
     static func drawMoon(context: inout GraphicsContext, size: CGSize, strength: Double) {
         let center = CGPoint(x: size.width * 0.84, y: size.height * 0.10)
@@ -384,6 +401,7 @@ private enum SkyPainter {
     }
 }
 
+
 private enum DynamicSky {
     static func draw(context: inout GraphicsContext, size: CGSize, t: Double,
                      category: WeatherStyle.Category,
@@ -408,6 +426,7 @@ private enum DynamicSky {
         }
     }
 
+
     private static func drawTwinkle(context: inout GraphicsContext, size: CGSize, t: Double) {
         for i in stride(from: 0, to: 90, by: 3) {
             let x = SkyPainter.rand(i, 2) * Double(size.width)
@@ -420,6 +439,7 @@ private enum DynamicSky {
                 with: .color(Color.white.opacity(0.35 * twinkle)))
         }
     }
+
 
     static func cloudTint(category: WeatherStyle.Category,
                           phase: WeatherBackgroundView.Phase) -> UIColor {
@@ -498,6 +518,7 @@ private enum DynamicSky {
         }
     }
 
+
     private static func drawRain(context: inout GraphicsContext, size: CGSize, t: Double,
                                  condition: String?) {
         let heavy = condition?.contains("大") == true
@@ -522,6 +543,7 @@ private enum DynamicSky {
         }
     }
 
+
     private static func drawLightning(context: inout GraphicsContext, size: CGSize, t: Double) {
         let cycle = 7.3
         let phase = t.truncatingRemainder(dividingBy: cycle)
@@ -536,6 +558,7 @@ private enum DynamicSky {
         context.fill(Path(CGRect(origin: .zero, size: size)),
                      with: .color(Color.white.opacity(0.13 * strength)))
     }
+
 
     private static func drawSnow(context: inout GraphicsContext, size: CGSize, t: Double) {
         for i in 0..<120 {
@@ -554,6 +577,7 @@ private enum DynamicSky {
                 with: .color(Color.white.opacity(alpha)))
         }
     }
+
 
     private static func drawFog(context: inout GraphicsContext, size: CGSize, t: Double,
                                 phase: WeatherBackgroundView.Phase) {
@@ -577,6 +601,7 @@ private enum DynamicSky {
         }
     }
 }
+
 
 private enum CloudSprite {
     private static var cache: [String: Image] = [:]
@@ -654,6 +679,7 @@ private enum CloudSprite {
     }
 }
 
+
 struct CardAppear: ViewModifier {
     let index: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -671,7 +697,6 @@ struct CardAppear: ViewModifier {
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : 16)
             .scaleEffect(shown ? 1 : 0.985, anchor: .top)
-            .blur(radius: shown ? 0 : 3)
             .onAppear {
                 guard !shown else { return }
                 Self.playedIndices.insert(index)
@@ -693,13 +718,18 @@ extension View {
     }
 }
 
+
 enum Haptics {
+    private static let impact = UIImpactFeedbackGenerator(style: .light)
+    private static let notification = UINotificationFeedbackGenerator()
     static func tap() {
         guard SharedStore.hapticsEnabled else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        impact.prepare()
+        impact.impactOccurred()
     }
     static func success() {
         guard SharedStore.hapticsEnabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        notification.prepare()
+        notification.notificationOccurred(.success)
     }
 }

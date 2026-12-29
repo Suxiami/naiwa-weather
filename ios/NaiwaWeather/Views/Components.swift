@@ -205,6 +205,7 @@ struct CardTitle: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(WTheme.textMain)
                 .lineLimit(1)
+                .layoutPriority(1)
             Spacer(minLength: 8)
             if let badge, !badge.isEmpty {
                 ConsensusBadge(text: badge)
@@ -212,6 +213,7 @@ struct CardTitle: View {
         }
     }
 }
+
 
 struct VoteDetailView: View {
     let voteDetail: [String: Int]?
@@ -278,6 +280,7 @@ struct VoteDetailView: View {
     }
 }
 
+
 struct SourceCurrentRow: View {
     let source: SourceCurrent
     var isNight: Bool = false
@@ -296,6 +299,7 @@ struct SourceCurrentRow: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
+
                 if let observedAt = source.observedAt {
                     Text("\(Self.observedText(observedAt)) 观测")
                         .font(.caption2)
@@ -310,22 +314,26 @@ struct SourceCurrentRow: View {
             }
             .frame(width: 102, alignment: .leading)
 
+
             Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: isNight))
                 .font(.system(size: 20))
                 .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: isNight))
                 .frame(width: 30, height: 28)
                 .layoutPriority(1)
 
+
             Text(source.condition ?? "--")
                 .font(.subheadline)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(width: 42, alignment: .leading)
+                .frame(minWidth: 42, alignment: .leading)
                 .layoutPriority(1)
             Spacer(minLength: 0)
             Text(WeatherFormat.temp(source.temp))
                 .font(.subheadline.monospacedDigit())
-                .frame(width: 42, alignment: .trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 46, alignment: .trailing)
             HStack(spacing: 2) {
                 Image(systemName: "drop.fill")
                     .font(.caption2)
@@ -338,6 +346,7 @@ struct SourceCurrentRow: View {
         .padding(.vertical, 4)
     }
 }
+
 
 struct SourceDailyRow: View {
     let source: SourceDaily
@@ -358,10 +367,10 @@ struct SourceDailyRow: View {
                 .font(.subheadline)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(width: 42, alignment: .leading)
+                .frame(minWidth: 42, alignment: .leading)
                 .layoutPriority(1)
             Spacer(minLength: 0)
-            Text("\(WeatherFormat.tempValue(source.tmin))° / \(WeatherFormat.tempValue(source.tmax))°")
+            Text(WeatherFormat.tempRange(low: source.tmin, high: source.tmax))
                 .font(.subheadline.monospacedDigit())
             HStack(spacing: 2) {
                 Image(systemName: "drop.fill")

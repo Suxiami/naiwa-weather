@@ -1,5 +1,6 @@
 import SwiftUI
 
+
 struct TempChangeCard: View {
     let response: WeatherResponse
 
@@ -26,6 +27,7 @@ struct TempChangeCard: View {
             }
         }
     }
+
 
     private func headline(diff: Double) -> String {
         let feels = response.current?.feelsLike ?? response.current?.temp
@@ -66,6 +68,7 @@ struct TempChangeCard: View {
     }
 }
 
+
 struct TodayTomorrowCard: View {
     let response: WeatherResponse
     var onSelect: (DailyWeather) -> Void = { _ in }
@@ -105,7 +108,7 @@ struct TodayTomorrowCard: View {
                         }
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color(red: 0.75, green: 0.9, blue: 1.0))
+                    .foregroundStyle(Color(red: 0.15, green: 0.45, blue: 0.85))
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,6 +117,7 @@ struct TodayTomorrowCard: View {
         .buttonStyle(.plain)
     }
 }
+
 
 struct DailyCardConfig: Equatable {
     var showDayNight = true
@@ -146,6 +150,7 @@ struct DailyScrollCard: View {
                         showRain: showRain, showConfidence: showConfidence,
                         trendStyle: trendStyle)
     }
+
 
     private var cardHeight: CGFloat {
         var delta = 0
@@ -194,6 +199,7 @@ struct DailyScrollCard: View {
         return "\(response.updatedAt ?? "")|\(dates)|\(link.dayIndex)|\(Int(viewportW))|\(cfg)"
     }
 
+
     private var customMenu: some View {
         Menu {
             Toggle("昼夜天气", isOn: $showDayNight)
@@ -231,6 +237,7 @@ struct DailyScrollCard: View {
                         Spacer()
                         customMenu
                     }
+
 
                     GeometryReader { proxy in
                     LinkedScrollView(
@@ -297,6 +304,7 @@ struct DailyScrollCard: View {
     }
 }
 
+
 private struct DayColumnCard: View, Equatable {
     let day: DailyWeather
     let index: Int
@@ -334,7 +342,7 @@ private struct DayColumnCard: View, Equatable {
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(linked
-                                  ? Color(red: 0.30, green: 0.95, blue: 0.55).opacity(0.9)
+                                  ? WTheme.green.opacity(0.9)
                                   : Color.clear,
                                   lineWidth: 1.5)
             }
@@ -409,6 +417,7 @@ private struct DayColumnCard: View, Equatable {
         }
     }
 
+
     private var trendBar: some View {
         VStack(spacing: 4) {
             HStack {
@@ -438,6 +447,7 @@ private struct DayColumnCard: View, Equatable {
         }
         .frame(width: 76)
     }
+
 
     private func windArrow(_ direction: Double?) -> String {
         guard let direction else { return "" }
@@ -472,14 +482,10 @@ private struct DayColumnCard: View, Equatable {
     }
 
     private func aqiColor(_ aqi: Double) -> Color {
-        switch aqi {
-        case ..<51: return .green
-        case ..<101: return .yellow
-        case ..<151: return .orange
-        default: return .red
-        }
+        WeatherStyle.aqiColor(aqi)
     }
 }
+
 
 struct DailyListCard: View {
     let response: WeatherResponse
@@ -536,7 +542,7 @@ struct DailyListCard: View {
                     .foregroundStyle(WeatherStyle.symbolColor(condition: day.condition, isNight: false))
                 Text((day.rainProb ?? 0) > 0 ? WeatherFormat.percent(day.rainProb) : " ")
                     .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
+                    .foregroundStyle(Color(red: 0.15, green: 0.45, blue: 0.85))
             }
             .frame(width: 40)
             Text(WeatherFormat.temp(day.tmin))
@@ -580,6 +586,7 @@ struct DailyListCard: View {
         .frame(height: 6)
     }
 }
+
 
 struct SunMoonCard: View {
     let response: WeatherResponse
@@ -650,6 +657,7 @@ struct SunMoonCard: View {
         .frame(maxWidth: .infinity)
     }
 
+
     private func glowText(today: DailyWeather?) -> String? {
         guard let sunrise = WeatherFormat.parseISO8601(today?.sunrise),
               let sunset = WeatherFormat.parseISO8601(today?.sunset) else { return nil }
@@ -682,6 +690,7 @@ struct SunMoonCard: View {
         return "金色 \(fmt(sunset.addingTimeInterval(-3600)))–\(fmt(sunset)) · 蓝调 \(fmt(sunset))–\(fmt(sunset.addingTimeInterval(1800))) · 晚霞概率约 \(prob)%（本地估算）"
     }
 }
+
 
 struct NearbyStationsCard: View {
     let stations: [NearbyStation]
@@ -750,6 +759,7 @@ struct NearbyStationsCard: View {
         return parts.joined(separator: " · ")
     }
 }
+
 
 struct StationDetailView: View {
     let station: NearbyStation
@@ -829,6 +839,7 @@ struct StationDetailView: View {
     }
 }
 
+
 struct HistoryCard: View {
     let latitude: Double
     let longitude: Double
@@ -848,6 +859,7 @@ struct HistoryCard: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+
 
         .task(id: "\(String(format: "%.2f", latitude)),\(String(format: "%.2f", longitude))") {
             await load()
@@ -922,6 +934,7 @@ struct HistoryCard: View {
 struct HistoryChartView: View {
     let months: [HistoryMonth]
 
+
     private var points: [(month: HistoryMonth, mean: Double)] {
         var result: [(month: HistoryMonth, mean: Double)] = []
         for m in months {
@@ -969,6 +982,7 @@ struct HistoryChartView: View {
     private func yPosition(value: Double, lo: Double, hi: Double, height: CGFloat) -> CGFloat {
         height - CGFloat((value - lo) / max(hi - lo, 0.1)) * (height - 34) - 20
     }
+
 
     private func bandPath(pts: [(month: HistoryMonth, mean: Double)],
                           lo: Double, hi: Double,
@@ -1044,11 +1058,13 @@ struct HistoryChartView: View {
     }
 }
 
+
 private func historyMonthLabel(_ month: String) -> String {
     let parts = month.split(separator: "-")
     guard parts.count == 2, let m = Int(parts[1]) else { return month }
     return "\(m)月"
 }
+
 
 struct HistoryMonthExtrasView: View {
     let months: [HistoryMonth]
@@ -1058,22 +1074,9 @@ struct HistoryMonthExtrasView: View {
     }
 
     var body: some View {
-        if !precipMonths.isEmpty || extremeLine != nil || hotDaysLine != nil {
-            VStack(alignment: .leading, spacing: 6) {
-                if !precipMonths.isEmpty {
-                    precipBars
-                }
-                if let extremeLine {
-                    Text(extremeLine)
-                        .font(.caption)
-                        .foregroundStyle(Color.primary.opacity(0.75))
-                }
-                if let hotDaysLine {
-                    Text(hotDaysLine)
-                        .font(.caption)
-                        .foregroundStyle(Color.primary.opacity(0.75))
-                }
-            }
+
+        if !precipMonths.isEmpty {
+            precipBars
         }
     }
 
@@ -1116,28 +1119,8 @@ struct HistoryMonthExtrasView: View {
         }
     }
 
-    private var extremeLine: String? {
-        var parts: [String] = []
-        if let hottest = months.filter({ $0.tmaxExtreme != nil })
-            .max(by: { ($0.tmaxExtreme ?? 0) < ($1.tmaxExtreme ?? 0) }),
-           let value = hottest.tmaxExtreme {
-            parts.append("单月极端最高 \(WeatherFormat.temp(value))（\(historyMonthLabel(hottest.month))）")
-        }
-        if let coldest = months.filter({ $0.tminExtreme != nil })
-            .min(by: { ($0.tminExtreme ?? 0) < ($1.tminExtreme ?? 0) }),
-           let value = coldest.tminExtreme {
-            parts.append("极端最低 \(WeatherFormat.temp(value))（\(historyMonthLabel(coldest.month))）")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    private var hotDaysLine: String? {
-        guard let most = months.filter({ $0.hotDays != nil })
-            .max(by: { ($0.hotDays ?? 0) < ($1.hotDays ?? 0) }),
-              let days = most.hotDays, days > 0 else { return nil }
-        return "高温天数最多 \(days) 天（\(historyMonthLabel(most.month))）"
-    }
 }
+
 
 struct HistorySummaryView: View {
     let summary: HistorySummary
@@ -1188,6 +1171,7 @@ struct HistorySummaryView: View {
 
 }
 
+
 struct LastYearTodayView: View {
     let day: HistoryLastYearSameDay
     var todayTmax: Double? = nil
@@ -1220,7 +1204,7 @@ struct LastYearTodayView: View {
                             .foregroundStyle(Color.primary.opacity(0.6))
                     }
                 }
-                Text("\(day.condition ?? "--") · \(WeatherFormat.tempValue(day.tmin))° – \(WeatherFormat.temp(day.tmax))")
+                Text("\(day.condition ?? "--") · \(WeatherFormat.tempRange(low: day.tmin, high: day.tmax))")
                     .font(.system(size: 17, weight: .semibold).monospacedDigit())
                     .foregroundStyle(Color.primary)
                 if let compareText {

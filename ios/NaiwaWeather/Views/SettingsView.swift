@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 
+
 struct SettingsView: View {
     @ObservedObject var viewModel: WeatherViewModel
 
@@ -16,6 +17,9 @@ struct SettingsView: View {
     @State private var refreshMinutes = SharedStore.refreshMinutes
     @State private var hapticsEnabled = SharedStore.hapticsEnabled
     @State private var effectsEnabled = SharedStore.effectsEnabled
+    @State private var showToken = false
+    @State private var savedNote: String?
+    @State private var lastTestAt: Date?
 
     var body: some View {
         NavigationStack {
@@ -26,9 +30,38 @@ struct SettingsView: View {
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    SecureField("访问令牌", text: $token)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    HStack {
+                        if showToken {
+                            TextField("访问令牌", text: $token)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        } else {
+                            SecureField("访问令牌", text: $token)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
+                        Button {
+                            showToken.toggle()
+                        } label: {
+                            Image(systemName: showToken ? "eye.slash" : "eye")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(showToken ? "隐藏令牌" : "显示令牌")
+                    }
+                    if !SharedStore.appGroupAvailable {
+                        Label("当前签名未带 App Group，小组件读不到这里的配置。",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Color.orange)
+                    }
+                    if let savedNote {
+                        Label(savedNote, systemImage: "checkmark.circle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Color.green)
+                    }
                 } header: {
                     Text("天气接口")
                 } footer: {
@@ -122,13 +155,16 @@ struct SettingsView: View {
             .onChange(of: refreshMinutes) { _, v in SharedStore.refreshMinutes = v }
             .onChange(of: hapticsEnabled) { _, v in SharedStore.hapticsEnabled = v }
             .onChange(of: effectsEnabled) { _, v in SharedStore.effectsEnabled = v }
+            .onChange(of: baseURL) { _, _ in testResult = nil; testSucceeded = nil; savedNote = nil }
+            .onChange(of: token) { _, _ in testResult = nil; testSucceeded = nil; savedNote = nil }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("设置")
             .wListStyle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }
-                        .disabled(!canSave)
+                        .disabled(!canSave || !isDirty)
                 }
             }
         }
@@ -141,12 +177,24 @@ struct SettingsView: View {
     }
 
     private var canSave: Bool {
-        !baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let normalized = SharedStore.normalizedBaseURL(baseURL)
+        guard let components = URLComponents(string: normalized),
+              components.scheme?.lowercased() == "https"
+                || components.scheme?.lowercased() == "http",
+              components.host != nil else { return false }
+        return !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var isDirty: Bool {
+        SharedStore.normalizedBaseURL(baseURL) != SharedStore.baseURL
+            || token.trimmingCharacters(in: .whitespacesAndNewlines) != SharedStore.token
     }
 
     private func save() {
+        guard canSave, isDirty else { return }
         SharedStore.saveConfiguration(baseURL: baseURL, token: token)
+        savedNote = "已保存，正在重新拉取"
+        Haptics.success()
         SharedStore.useFahrenheit = useFahrenheit
         SharedStore.useMph = useMph
         SharedStore.refreshMinutes = refreshMinutes
@@ -156,6 +204,13 @@ struct SettingsView: View {
     }
 
     private func testConnection() async {
+
+        if let lastTestAt, Date().timeIntervalSince(lastTestAt) < 10 {
+            testSucceeded = false
+            testResult = "刚测过，稍等几秒再测。"
+            return
+        }
+        lastTestAt = Date()
         isTesting = true
         testResult = nil
         testSucceeded = nil
@@ -179,6 +234,7 @@ struct SettingsView: View {
         }
     }
 }
+
 
 struct DebugLogView: View {
     @ObservedObject var viewModel: WeatherViewModel

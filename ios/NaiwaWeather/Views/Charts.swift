@@ -1,187 +1,5 @@
 import SwiftUI
 
-struct HourlyChartView: View {
-    let hours: [HourlyWeather]
-    let utcOffsetSeconds: Int?
-    var onSelect: (HourlyWeather) -> Void = { _ in }
-    @State private var scrubIndex: Int?
-    @State private var drawProgress: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let pts = Array(hours.prefix(24)).filter { $0.temp != nil }
-        if pts.count < 2 {
-            Text("暂无曲线数据").font(.subheadline).foregroundStyle(Color.primary.opacity(0.8))
-        } else {
-            VStack(spacing: 4) {
-                GeometryReader { geo in
-                    chart(pts: pts, size: geo.size)
-                }
-                .frame(height: 120)
-                HStack {
-                    ForEach([0, 6, 12, 18, 23], id: \.self) { i in
-                        if i < pts.count {
-                            Text(WeatherFormat.hourLabel(unixTime: pts[i].time, utcOffsetSeconds: utcOffsetSeconds))
-                                .font(.caption2).foregroundStyle(Color.primary.opacity(0.65))
-                            if i != 23 { Spacer() }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func chart(pts: [HourlyWeather], size: CGSize) -> some View {
-        let stepX = (size.width - HourlyChartBase.insetX * 2) / CGFloat(max(pts.count - 1, 1))
-        return ZStack {
-            HourlyChartBase(pts: pts)
-                .equatable()
-                .mask(alignment: .leading) {
-                    Rectangle().frame(width: max(size.width * drawProgress, 0))
-                }
-                .onAppear {
-                    if reduceMotion { drawProgress = 1 }
-                    else {
-                        withAnimation(.easeOut(duration: 0.9)) { drawProgress = 1 }
-                    }
-                }
-            scrubOverlay(pts: pts, size: size, stepX: stepX)
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            let i = Int(((value.location.x - HourlyChartBase.insetX) / max(stepX, 1)).rounded())
-                            let clamped = min(max(i, 0), pts.count - 1)
-                            if scrubIndex != clamped {
-                                scrubIndex = clamped
-                                Haptics.tap()
-                            }
-                        }
-                        .onEnded { value in
-                            let moved = abs(value.translation.width) + abs(value.translation.height)
-                            if moved < 8, let i = scrubIndex {
-                                onSelect(pts[i])
-                            }
-                            scrubIndex = nil
-                        }
-                )
-        }
-    }
-
-    @ViewBuilder
-    private func scrubOverlay(pts: [HourlyWeather], size: CGSize, stepX: CGFloat) -> some View {
-        if let i = scrubIndex, pts.indices.contains(i) {
-            let temps = pts.compactMap(\.temp)
-            let lo = (temps.min() ?? 0) - 1.5
-            let hi = (temps.max() ?? 1) + 1.5
-            let p = HourlyChartBase.point(i, pts[i].temp ?? lo, lo: lo, hi: hi,
-                                          width: size.width, height: size.height,
-                                          count: pts.count)
-            Path { path in
-                path.move(to: CGPoint(x: p.x, y: 0))
-                path.addLine(to: CGPoint(x: p.x, y: size.height))
-            }
-            .stroke(Color.primary.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            Circle().fill(Color.primary).frame(width: 9, height: 9)
-                .overlay(Circle().stroke(Color.cyan, lineWidth: 2))
-                .position(p)
-            Text("\(WeatherFormat.hourLabel(unixTime: pts[i].time, utcOffsetSeconds: utcOffsetSeconds)) \(WeatherFormat.temp(pts[i].temp))\((pts[i].rainProb ?? 0) > 0 ? " 雨" + WeatherFormat.percent(pts[i].rainProb) : "")\((pts[i].precipMm ?? 0) >= 0.1 ? " " + WeatherFormat.precipMm(pts[i].precipMm) : "")")
-                .font(.caption2.weight(.bold).monospacedDigit())
-                .foregroundStyle(Color.primary)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(WTheme.card, in: Capsule())
-                .overlay(Capsule().strokeBorder(WTheme.line, lineWidth: 0.7))
-                .shadow(color: Color.black.opacity(0.12), radius: 8, y: 3)
-                .position(x: min(max(p.x, 44), size.width - 44), y: 12)
-        }
-    }
-}
-
-private struct HourlyChartBase: View, Equatable {
-    let pts: [HourlyWeather]
-
-    static let insetX: CGFloat = 16
-
-    static func point(_ i: Int, _ v: Double, lo: Double, hi: Double,
-                      width: CGFloat, height: CGFloat, count: Int) -> CGPoint {
-        let stepX = (width - insetX * 2) / CGFloat(max(count - 1, 1))
-        return CGPoint(x: insetX + CGFloat(i) * stepX,
-                       y: height - CGFloat((v - lo) / max(hi - lo, 0.1)) * (height - 34) - 20)
-    }
-
-    var body: some View {
-        Canvas { context, size in
-            draw(context: &context, size: size)
-        }
-    }
-
-    private func draw(context: inout GraphicsContext, size: CGSize) {
-        let temps = pts.compactMap(\.temp)
-        let lo = (temps.min() ?? 0) - 1.5
-        let hi = (temps.max() ?? 1) + 1.5
-        let w = size.width
-        let h = size.height
-        let stepX = (w - Self.insetX * 2) / CGFloat(max(pts.count - 1, 1))
-        func point(_ i: Int, _ v: Double) -> CGPoint {
-            Self.point(i, v, lo: lo, hi: hi, width: w, height: h, count: pts.count)
-        }
-
-        for (i, pt) in pts.enumerated() {
-            guard let prob = pt.rainProb, prob > 0 else { continue }
-            let bh = CGFloat(min(max(prob, 0), 100) / 100) * (h - 40)
-            let rect = CGRect(x: Self.insetX + CGFloat(i) * stepX - max(stepX * 0.55, 3) / 2,
-                              y: h - bh, width: max(stepX * 0.55, 3), height: bh)
-            context.fill(Path(roundedRect: rect, cornerRadius: 2),
-                         with: .color(Color(red: 0.45, green: 0.75, blue: 1.0).opacity(0.45)))
-        }
-
-        var band = Path()
-        var started = false
-        for (i, pt) in pts.enumerated() {
-            guard let r = pt.tempRange, r.count == 2 else { continue }
-            let p = point(i, r[1])
-            if started { band.addLine(to: p) } else { band.move(to: p); started = true }
-        }
-        for (i, pt) in pts.enumerated().reversed() {
-            guard let r = pt.tempRange, r.count == 2 else { continue }
-            band.addLine(to: point(i, r[0]))
-        }
-        band.closeSubpath()
-        context.fill(band, with: .color(Color.primary.opacity(0.14)))
-
-        let points = pts.enumerated().map { point($0.offset, $0.element.temp ?? lo) }
-        if points.count > 1 {
-            var line = Path()
-            line.move(to: points[0])
-            for i in 1..<points.count {
-                let mid = CGPoint(x: (points[i - 1].x + points[i].x) / 2,
-                                  y: (points[i - 1].y + points[i].y) / 2)
-                line.addQuadCurve(to: mid, control: points[i - 1])
-                if i == points.count - 1 {
-                    line.addQuadCurve(to: points[i], control: mid)
-                }
-            }
-            context.stroke(line, with: .linearGradient(
-                Gradient(colors: [.cyan, .yellow, .orange]),
-                startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: w, y: 0)),
-                style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-        }
-
-        for (i, pt) in pts.enumerated() {
-            let p = point(i, pt.temp ?? lo)
-            context.fill(Path(ellipseIn: CGRect(x: p.x - 2.5, y: p.y - 2.5,
-                                                width: 5, height: 5)),
-                         with: .color(Color.primary))
-            if i % 3 == 0 {
-                let label = Text(WeatherFormat.temp(pt.temp))
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Color.primary)
-                context.draw(label, at: CGPoint(x: p.x, y: p.y - 13), anchor: .center)
-            }
-        }
-    }
-}
 
 struct MinutelyChartView: View {
     let points: [MinutelyPoint]
@@ -196,7 +14,9 @@ struct MinutelyChartView: View {
                 ForEach(points) { pt in
                     let v = max(pt.precip ?? 0, 0)
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(v > 0 ? Color(red: 0.45, green: 0.78, blue: 1.0) : Color.primary.opacity(0.18))
+
+                        .fill(pt.precip == nil ? Color.primary.opacity(0.06)
+                              : (v > 0 ? Color(red: 0.45, green: 0.78, blue: 1.0) : Color.primary.opacity(0.18)))
                         .frame(height: max(CGFloat(v / maxV) * 56 * (grown ? 1 : 0.04), 3))
                         .frame(maxWidth: .infinity)
                 }
@@ -209,15 +29,14 @@ struct MinutelyChartView: View {
             HStack {
                 Text("现在")
                 Spacer()
-                Text("+1小时")
-                Spacer()
-                Text("+2小时")
+                Text("+\(max(points.count * 5 / 60, 0))小时")
             }
             .font(.caption2)
             .foregroundStyle(Color.primary.opacity(0.65))
         }
     }
 }
+
 
 struct AirQualityHourlyView: View {
     let points: [AirQualityHour]
@@ -245,7 +64,8 @@ struct AirQualityHourlyView: View {
                 ForEach(pts) { pt in
                     let v = max(pt.aqi ?? 0, 0)
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(Self.color(aqi: v).opacity(0.85))
+                        .fill(pt.aqi == nil ? Color.primary.opacity(0.06)
+                              : Self.color(aqi: v).opacity(0.85))
                         .frame(height: max(CGFloat(v / maxV) * 48 * (grown ? 1 : 0.04), 3))
                         .frame(maxWidth: .infinity)
                 }
@@ -273,16 +93,10 @@ struct AirQualityHourlyView: View {
     }
 
     private static func color(aqi: Double) -> Color {
-        switch aqi {
-        case ..<51: return .green
-        case ..<101: return .yellow
-        case ..<151: return .orange
-        case ..<201: return .red
-        case ..<301: return .purple
-        default: return Color(red: 0.5, green: 0.1, blue: 0.15)
-        }
+        WeatherStyle.aqiColor(aqi)
     }
 }
+
 
 struct SunArcView: View {
     let today: DailyWeather?
@@ -367,6 +181,7 @@ struct SunArcView: View {
     }
 }
 
+
 struct WindCompassView: View {
     let degree: Double?
     let scale: Double?
@@ -377,11 +192,11 @@ struct WindCompassView: View {
             ZStack {
                 Circle().stroke(Color.primary.opacity(0.3), lineWidth: 1.5)
                 ForEach(0..<8, id: \.self) { i in
+                    let angle = Double(i) * 45 * Double.pi / 180
                     Text(["北", "东北", "东", "东南", "南", "西南", "西", "西北"][i])
                         .font(.caption2.weight(i % 2 == 0 ? .bold : .regular))
                         .foregroundStyle(Color.primary.opacity(i == 0 ? 1 : 0.65))
-                        .offset(y: -34)
-                        .rotationEffect(.degrees(Double(i) * 45))
+                        .offset(x: CGFloat(sin(angle)) * 34, y: -CGFloat(cos(angle)) * 34)
                 }
                 if let degree, degree.isFinite {
                     Image(systemName: "location.north.fill")
@@ -408,6 +223,7 @@ struct WindCompassView: View {
     }
 }
 
+
 struct AQIGaugeView: View {
     let aqi: Double
 
@@ -428,14 +244,5 @@ struct AQIGaugeView: View {
         .frame(width: 92, height: 92)
     }
 
-    private var color: Color {
-        switch aqi {
-        case ..<51: return .green
-        case ..<101: return .yellow
-        case ..<151: return .orange
-        case ..<201: return .red
-        case ..<301: return .purple
-        default: return Color(red: 0.5, green: 0.1, blue: 0.15)
-        }
-    }
+    private var color: Color { WeatherStyle.aqiColor(aqi) }
 }

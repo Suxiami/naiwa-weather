@@ -1,14 +1,14 @@
 import Foundation
 
+
 enum WeatherInsights {
 
     static func summary(response: WeatherResponse) -> String {
         let cur = response.current
         let today = response.daily?.first
         var parts: [String] = []
-        if let condition = cur?.condition {
-            parts.append("现在\(condition)")
-        }
+
+        _ = cur
         if let detail = cur?.voteDetail, detail.count > 1 {
             let sorted = detail.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
             if let top = sorted.first, let second = sorted.dropFirst().first,
@@ -64,6 +64,7 @@ enum WeatherInsights {
         var id: String { name }
     }
 
+
     static func commuteSlots(for date: Date = Date()) -> [CommuteSlot] {
         let weekday = Calendar.current.component(.weekday, from: date)
         switch weekday {
@@ -84,6 +85,7 @@ enum WeatherInsights {
         }
     }
 
+
     static func slotWeather(slot: CommuteSlot, response: WeatherResponse) -> HourlyWeather? {
         let offset = Int64(response.utcOffsetSeconds ?? TimeZone.current.secondsFromGMT())
 
@@ -94,6 +96,7 @@ enum WeatherInsights {
             let h = WeatherFormat.hourOfDay(unixTime: $0.time, utcOffsetSeconds: response.utcOffsetSeconds)
             return h >= slot.startHour && h <= slot.endHour
         }
+
 
         let midHour = Double(slot.startHour + slot.endHour) / 2
         return todayHours.min {

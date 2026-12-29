@@ -1,6 +1,7 @@
 import CoreLocation
 import SwiftUI
 
+
 struct CitySearchView: View {
     @ObservedObject var viewModel: WeatherViewModel
     @Environment(\.dismiss) private var dismiss
@@ -24,6 +25,7 @@ struct CitySearchView: View {
                             Spacer()
                             if viewModel.selectedCity == nil {
                                 Image(systemName: "checkmark").foregroundStyle(WTheme.green)
+                                    .accessibilityLabel("当前选中")
                             }
                         }
                     }
@@ -38,6 +40,7 @@ struct CitySearchView: View {
                                 Spacer()
                                 if viewModel.selectedCity?.id == city.id {
                                     Image(systemName: "checkmark").foregroundStyle(WTheme.green)
+                                        .accessibilityLabel("当前选中")
                                 }
                             }
                         }
@@ -93,13 +96,22 @@ struct CitySearchView: View {
             }
             .onSubmit(of: .search) { Task { await search() } }
             .onChange(of: query) { _, newValue in
-                if newValue.trimmingCharacters(in: .whitespaces).isEmpty {
-                    searchGeneration += 1
-                    results = []
-                    message = nil
-                    searching = false
+
+                searchGeneration += 1
+                results = []
+                message = nil
+                searching = false
+                let trimmed = newValue.trimmingCharacters(in: .whitespaces)
+                guard trimmed.count >= 2 else { return }
+                let generation = searchGeneration
+                Task {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    guard generation == searchGeneration,
+                          query.trimmingCharacters(in: .whitespaces) == trimmed else { return }
+                    await search()
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 if viewModel.savedCities.count > 1 {
                     ToolbarItem(placement: .topBarLeading) {
@@ -134,6 +146,7 @@ struct CitySearchView: View {
         }
         .padding(.vertical, 2)
     }
+
 
     private func subtitle(for city: SavedCity) -> String? {
         var parts: [String] = []
@@ -174,6 +187,7 @@ struct CitySearchView: View {
             var seen = Set<String>()
             results = placemarks.compactMap { pm in
                 guard let loc = pm.location else { return nil }
+
 
                 let place = PlaceName.from(pm)
                 let city = SavedCity(

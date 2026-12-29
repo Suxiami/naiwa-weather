@@ -1,10 +1,12 @@
 import SwiftUI
 
+
 private struct DetailRow: Identifiable {
     var label: String
     var value: String
     var id: String { label }
 }
+
 
 struct HourlyDetailView: View {
     let hour: HourlyWeather
@@ -85,6 +87,7 @@ struct HourlyDetailView: View {
         .presentationDragIndicator(.visible)
     }
 
+
     private var detailRows: [DetailRow] {
         var rows: [DetailRow] = []
         if let v = hour.feelsLike { rows.append(DetailRow(label: "体感温度", value: WeatherFormat.temp(v))) }
@@ -124,6 +127,7 @@ struct HourlyDetailView: View {
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
     }
 }
+
 
 struct DailyDetailView: View {
     let day: DailyWeather
@@ -200,6 +204,7 @@ struct DailyDetailView: View {
         .presentationDragIndicator(.visible)
     }
 
+
     private var detailRows: [DetailRow] {
         var rows: [DetailRow] = []
         if let v = day.conditionDay, !v.isEmpty {
@@ -249,6 +254,7 @@ struct DailyDetailView: View {
         return rows
     }
 }
+
 
 struct CurrentDetailView: View {
     let response: WeatherResponse
@@ -555,7 +561,7 @@ struct SourceDetailView: View {
                 .font(.subheadline)
                 .lineLimit(1)
             Spacer(minLength: 4)
-            Text("\(WeatherFormat.tempValue(row.tmin))° / \(WeatherFormat.tempValue(row.tmax))°")
+            Text(WeatherFormat.tempRange(low: row.tmin, high: row.tmax))
                 .font(.subheadline.monospacedDigit())
             if let rainProb = row.rainProb {
                 HStack(spacing: 2) {

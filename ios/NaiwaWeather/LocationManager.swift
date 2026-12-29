@@ -1,10 +1,13 @@
 import CoreLocation
 import Foundation
 
+
 final class LocationManager: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var continuation: CheckedContinuation<CLLocationCoordinate2D?, Never>?
     private var timeoutTask: Task<Void, Never>?
+    private var generation = 0
+    private var pendingTimeout: Double = 8
     private var geocodeCache: (key: String, name: PlaceName)?
 
     private let lock = NSLock()
@@ -19,6 +22,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     var authorizationStatus: CLAuthorizationStatus {
         manager.authorizationStatus
     }
+
 
     func requestLocationOnce(timeoutSeconds: Double = 8) async -> CLLocationCoordinate2D? {
 
@@ -42,20 +46,23 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         }
 
         return await withCheckedContinuation { continuation in
+            lock.lock()
+            generation += 1
+            let gen = generation
             self.continuation = continuation
+            pendingTimeout = timeoutSeconds
+            lock.unlock()
             if manager.authorizationStatus == .notDetermined {
-                manager.requestWhenInUseAuthorization()
 
+
+                manager.requestWhenInUseAuthorization()
             } else {
                 manager.requestLocation()
-            }
-            timeoutTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
-                guard !Task.isCancelled else { return }
-                self?.finish(with: nil)
+                startTimeout(generation: gen)
             }
         }
     }
+
 
     func reverseGeocode(_ coordinate: CLLocationCoordinate2D) async -> PlaceName? {
         let key = "\(String(format: "%.3f", coordinate.latitude)),\(String(format: "%.3f", coordinate.longitude))"
@@ -74,8 +81,31 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         return name
     }
 
-    private func finish(with coordinate: CLLocationCoordinate2D?) {
+    private func startTimeout(generation gen: Int) {
         lock.lock()
+        let seconds = pendingTimeout
+        lock.unlock()
+        let task = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.finish(with: nil, generation: gen)
+        }
+        lock.lock()
+        if generation == gen, continuation != nil {
+            timeoutTask = task
+            lock.unlock()
+        } else {
+            lock.unlock()
+            task.cancel()
+        }
+    }
+
+    private func finish(with coordinate: CLLocationCoordinate2D?, generation gen: Int? = nil) {
+        lock.lock()
+        if let gen, gen != generation {
+            lock.unlock()
+            return
+        }
         let pending = continuation
         continuation = nil
         let task = timeoutTask
@@ -85,11 +115,14 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         pending?.resume(returning: coordinate)
     }
 
+
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         guard continuation != nil else { return }
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways:
             manager.requestLocation()
+            lock.lock(); let gen = generation; lock.unlock()
+            startTimeout(generation: gen)
         case .denied, .restricted:
             finish(with: nil)
         case .notDetermined:
@@ -100,13 +133,19 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        finish(with: locations.last?.coordinate)
+
+        let usable = locations.last {
+            $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 1000
+                && Date().timeIntervalSince($0.timestamp) < 900
+        }
+        finish(with: usable?.coordinate)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         finish(with: nil)
     }
 }
+
 
 struct PlaceName {
     var short: String
@@ -135,6 +174,7 @@ struct PlaceName {
             }
             return nil
         }
+
 
         var shortParts: [String] = []
         if let city {

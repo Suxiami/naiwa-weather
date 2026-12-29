@@ -32,21 +32,23 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .warnings: return "exclamationmark.triangle.fill"
-        case .minutely: return "cloud.rain.fill"
+        case .minutely: return "cloud.rain"
         case .summary: return "sparkles"
-        case .hourly: return "clock.fill"
+        case .hourly: return "clock"
         case .daily: return "calendar"
         case .stations: return "antenna.radiowaves.left.and.right"
         case .air: return "aqi.medium"
         case .professional: return "gauge.with.dots.needle.33percent"
-        case .sun: return "sun.and.horizon.fill"
+        case .sun: return "sun.and.horizon"
         case .today: return "thermometer.medium"
         }
     }
 
     static var defaultOrder: [HomeCardKind] {
-        [.warnings, .minutely, .summary, .hourly, .daily,
-         .stations, .air, .professional, .sun, .today]
+
+
+        [.warnings, .minutely, .hourly, .daily, .summary,
+         .air, .professional, .stations, .sun, .today]
     }
 
     private static func migrated(_ raw: String) -> HomeCardKind? {
@@ -67,8 +69,10 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
     }
 
     static func loadHidden() -> Set<HomeCardKind> {
-        Set((SharedStore.homeCardHiddenRaws ?? [])
-            .compactMap { migrated($0) })
+        guard let saved = SharedStore.homeCardHiddenRaws else {
+            return [.today]
+        }
+        return Set(saved.compactMap { migrated($0) })
     }
 
     static func save(order: [HomeCardKind], hidden: Set<HomeCardKind>) {
@@ -110,7 +114,7 @@ struct CardOrderEditorView: View {
                     persist()
                 }
             } footer: {
-                Text("拖动右侧手柄调整首页卡片顺序，开关控制显隐。")
+                Text("拖动右侧手柄调整首页卡片顺序，开关控制显隐。关掉天气预警后，首页不再显示预警卡。")
             }
         }
         .navigationTitle("首页卡片")

@@ -30,6 +30,7 @@ struct ContentView: View {
         return kinds
     }
 
+
     @State private var forecastLink: ForecastLink
 
     @State private var scrollActivity: ScrollActivity
@@ -63,7 +64,6 @@ struct ContentView: View {
             if tab == 0 {
                 cardOrder = HomeCardKind.loadOrder()
                 hiddenCards = HomeCardKind.loadHidden()
-                settingsVersion += 1
             }
         }
         .sheet(isPresented: $showCities) {
@@ -128,6 +128,7 @@ struct ContentView: View {
         viewModel.response?.daily?.firstIndex { $0.date == day.date } ?? 0
     }
 
+
     private func trimmed(_ text: String?) -> String? {
         guard let text else { return nil }
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -167,6 +168,7 @@ struct ContentView: View {
         }
     }
 
+
     private var backgroundPhase: WeatherBackgroundView.Phase {
         let now = Date()
         if let today = viewModel.response?.daily?.first,
@@ -188,14 +190,11 @@ struct ContentView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 homeContent
-                if let errorMessage = viewModel.errorMessage, viewModel.isConfigured {
-                    errorBanner(message: errorMessage)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                }
             }
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
             .padding(.top, 54)
-            .padding(.bottom, 104)
+            .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
         .onScrollPhaseChange { _, phase in
@@ -204,8 +203,9 @@ struct ContentView: View {
             scrollActivity.setMain(scrolling)
         }
         .refreshable {
-            await viewModel.refresh(force: true)
-            Haptics.success()
+            if await viewModel.refresh(force: true) {
+                Haptics.success()
+            }
         }
     }
 
@@ -215,6 +215,11 @@ struct ContentView: View {
             onboardingCard
         } else if let response = viewModel.response {
             heroContent(response: response)
+            if let errorMessage = viewModel.errorMessage, viewModel.isConfigured {
+                errorBanner(message: errorMessage)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+            }
             cardSheet(response: response)
         } else if viewModel.isLoading {
             loadingView
@@ -241,6 +246,8 @@ struct ContentView: View {
                 }
                 .foregroundStyle(Color.white)
                 .frame(width: 36, height: 36)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
                 .background(Color.black.opacity(0.22), in: Circle())
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
@@ -257,11 +264,13 @@ struct ContentView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color.white)
                     .frame(width: 36, height: 36)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
                     .background(Color.black.opacity(0.22), in: Circle())
                 .background(.ultraThinMaterial, in: Circle())
                     .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             .accessibilityLabel("城市列表")
         }
         .padding(.horizontal, 16)
@@ -374,14 +383,10 @@ struct ContentView: View {
                 LazyVStack(spacing: 12) {
                     if let response = viewModel.response {
                         sourceStatusCard(response: response)
-                        if let stations = response.nearbyStations, !stations.isEmpty {
-                            NearbyStationsCard(stations: stations)
-                        }
                         HistoryCard(latitude: viewModel.currentLatitude,
                                     longitude: viewModel.currentLongitude,
                                     todayTmax: response.daily?.first?.tmax,
                                     todayTmin: response.daily?.first?.tmin)
-                        footer(response: response)
                     } else {
                         GlassCard {
                             VStack(spacing: 10) {
@@ -402,17 +407,19 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
-                .padding(.bottom, 104)
+                .padding(.bottom, 32)
             }
             .background(PageBackground())
             .navigationTitle("数据")
             .navigationBarTitleDisplayMode(.inline)
             .refreshable {
-                await viewModel.refresh(force: true)
-                Haptics.success()
+                if await viewModel.refresh(force: true) {
+                    Haptics.success()
+                }
             }
         }
     }
+
 
     private var onboardingCard: some View {
         GlassCard {
@@ -441,7 +448,7 @@ struct ContentView: View {
             .padding(24)
             .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 16)
         .padding(.top, 48)
     }
 
@@ -462,7 +469,7 @@ struct ContentView: View {
                 .foregroundStyle(Color.white.opacity(0.9))
                 .padding(.top, 4)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 16)
         .padding(.top, 24)
     }
 
@@ -487,19 +494,30 @@ struct ContentView: View {
             .padding(24)
             .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 16)
         .padding(.top, 64)
     }
 
     private func errorBanner(message: String) -> some View {
         GlassCard {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote)
-                .foregroundStyle(Color.primary)
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 10) {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Color.primary)
+                Spacer(minLength: 8)
+                Button("重试") {
+                    Task { await viewModel.refresh(force: true) }
+                }
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(viewModel.isLoading)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+
 
     private func consensusLineText(response: WeatherResponse) -> String {
         let sources = response.current?.sources ?? []
@@ -510,7 +528,9 @@ struct ContentView: View {
         if let conf = ConfidenceCalc.current(response.current) {
             parts.append("置信度 \(conf.percent)%")
         }
-        if let updated = WeatherFormat.timeLabel(
+        if let age = viewModel.dataAgeNote {
+            parts.append(age)
+        } else if let updated = WeatherFormat.timeLabel(
             iso8601: response.updatedAt,
             utcOffsetSeconds: response.utcOffsetSeconds) {
             parts.append("\(updated) 更新")
@@ -529,6 +549,8 @@ struct ContentView: View {
                 Text(viewModel.placeName)
                     .font(.system(size: 22, weight: .semibold))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .truncationMode(.middle)
             }
             .foregroundStyle(Color.white)
 
@@ -555,6 +577,8 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 Text(current?.condition ?? "--")
                     .font(.title3.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 if let today {
                     Text("最高 \(WeatherFormat.temp(today.tmax)) · 最低 \(WeatherFormat.temp(today.tmin))")
                         .font(.subheadline.monospacedDigit())
@@ -580,7 +604,7 @@ struct ContentView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("查看投票与置信度详情")
+            .accessibilityLabel("\(consensusLineText(response: response))，查看投票与置信度详情")
         }
         .padding(.top, 2)
         .padding(.bottom, 2)
@@ -589,7 +613,7 @@ struct ContentView: View {
     private func bigTemperature(_ temp: Double?) -> some View {
         HStack(alignment: .top, spacing: 0) {
             Text(WeatherFormat.tempValue(temp))
-                .font(.system(size: 96, weight: .medium, design: .rounded))
+                .font(.system(size: 84, weight: .medium, design: .rounded))
                 .tracking(-2)
                 .contentTransition(.numericText())
                 .animation(.spring(response: 0.6, dampingFraction: 0.85), value: temp)
@@ -603,6 +627,7 @@ struct ContentView: View {
         .minimumScaleFactor(0.65)
         .accessibilityLabel("当前温度 \(WeatherFormat.temp(temp))")
     }
+
 
     private func warningsCard(warnings: [WeatherWarning], response: WeatherResponse) -> some View {
         VStack(spacing: 10) {
@@ -721,6 +746,7 @@ struct ContentView: View {
         }
     }
 
+
     private static func precipIcon(_ text: String) -> String {
         if text.contains("雪") { return "cloud.snow" }
         if text.contains("无雨") || text.contains("无降水") || text.contains("没雨") {
@@ -732,6 +758,7 @@ struct ContentView: View {
         if text.contains("阴") { return "cloud" }
         return "cloud"
     }
+
 
     private func fourGrid(response: WeatherResponse) -> some View {
         let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -787,7 +814,7 @@ struct ContentView: View {
                     .padding(.top, 3)
                 }
                 .padding(16)
-                .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: 94, alignment: .topLeading)
             }
         }
         .buttonStyle(PressableStyle())
@@ -822,7 +849,7 @@ struct ContentView: View {
         switch kind {
         case .uv:
             let uv = extras?.uvIndex ?? response.daily?.first?.uvMax ?? 0
-            return (clamp(uv / 11), uv < 3 ? WTheme.green : (uv < 6 ? .yellow : .orange))
+            return (clamp(uv / 11), uv < 3 ? WTheme.green : (uv < 6 ? Color(red: 0.85, green: 0.65, blue: 0) : .orange))
         case .wind:
             let gust = extras?.windGustKmh ?? response.current?.windKmh ?? 0
             return (clamp(gust / 60), gust < 30 ? WTheme.green : .orange)
@@ -830,14 +857,22 @@ struct ContentView: View {
             return (clamp((response.current?.humidity ?? 0) / 100), .blue)
         case .air:
             let aqi = response.airQuality?.aqi ?? 0
-            return (clamp(aqi / 200), aqi <= 50 ? WTheme.green : (aqi <= 100 ? .yellow : .orange))
+            return (clamp(aqi / 300), WeatherStyle.aqiColor(aqi))
         case .feels:
             let feels = response.current?.feelsLike ?? 0
             return (clamp((feels + 10) / 50), WTheme.green)
         case .rain:
             return (clamp((response.hourly?.first?.rainProb ?? 0) / 100), .blue)
         case .sun:
-            return (0.5, .yellow)
+
+            if let today = response.daily?.first,
+               let sunrise = WeatherFormat.parseISO8601(today.sunrise),
+               let sunset = WeatherFormat.parseISO8601(today.sunset),
+               sunset > sunrise {
+                let frac = Date().timeIntervalSince(sunrise) / sunset.timeIntervalSince(sunrise)
+                return (clamp(frac), .yellow)
+            }
+            return (0.04, .yellow)
         case .pressure:
             return (clamp(((extras?.pressure ?? 1013) - 960) / 100), WTheme.green)
         case .visibility:
@@ -847,6 +882,7 @@ struct ContentView: View {
         }
     }
 
+
     private func replaceMetric(slot: Int, with kind: MetricKind) {
         Haptics.tap()
         if let other = metricKinds.firstIndex(of: kind), other != slot {
@@ -855,6 +891,7 @@ struct ContentView: View {
             metricKinds[slot] = kind
         }
     }
+
 
     private func professionalCard(response: WeatherResponse) -> some View {
         GlassCard {
@@ -868,79 +905,65 @@ struct ContentView: View {
     }
 
     private func metricGrid(response: WeatherResponse) -> some View {
+
+
+        struct Cell: Identifiable {
+            var id: String { title }
+            let title: String
+            let systemImage: String
+            let value: String
+            let kind: MetricKind?
+        }
         let current = response.current
         let rainProb = response.hourly?.first?.rainProb ?? response.daily?.first?.rainProb
+        let all: [Cell] = [
+            Cell(title: "风向", systemImage: "location.north.line",
+                 value: WeatherFormat.windDirectionName(degree: response.extras?.windDirDegree), kind: nil),
+            Cell(title: "湿度", systemImage: "humidity",
+                 value: WeatherFormat.percent(current?.humidity), kind: .humidity),
+            Cell(title: "风速", systemImage: "wind",
+                 value: WeatherFormat.wind(current?.windKmh), kind: .wind),
+            Cell(title: "降雨概率", systemImage: "drop",
+                 value: WeatherFormat.percent(rainProb), kind: .rain),
+            Cell(title: "紫外线", systemImage: "sun.max",
+                 value: uvText(response: response), kind: .uv),
+            Cell(title: "气压", systemImage: "gauge.medium",
+                 value: response.extras?.pressure.map { "\(Int($0.rounded())) hPa" } ?? "--", kind: .pressure),
+            Cell(title: "能见度", systemImage: "eye",
+                 value: WeatherFormat.visibilityKm(response.extras?.visibilityKm), kind: .visibility),
+            Cell(title: "露点", systemImage: "drop.degreesign",
+                 value: WeatherFormat.temp(response.extras?.dewPoint), kind: .dewPoint),
+            Cell(title: "云量", systemImage: "cloud",
+                 value: WeatherFormat.percent(response.extras?.cloudCover), kind: nil),
+            Cell(title: "降水量", systemImage: "cloud.rain",
+                 value: WeatherFormat.precipMm(response.extras?.precipMm), kind: nil),
+        ]
+        let cells = all.filter { cell in
+            guard let kind = cell.kind else { return true }
+            return !metricKinds.contains(kind)
+        }
         let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
         return LazyVGrid(columns: columns, spacing: 12) {
-
-            Group {
-            metricCell(
-                title: "风向",
-                systemImage: "location.north.line",
-                value: WeatherFormat.windDirectionName(degree: response.extras?.windDirDegree)
-            )
-            metricCell(
-                title: "湿度",
-                systemImage: "humidity",
-                value: WeatherFormat.percent(current?.humidity)
-            )
-            metricCell(
-                title: "风速",
-                systemImage: "wind",
-                value: WeatherFormat.wind(current?.windKmh)
-            )
-            metricCell(
-                title: "降雨概率",
-                systemImage: "drop",
-                value: WeatherFormat.percent(rainProb)
-            )
-            metricCell(
-                title: "紫外线",
-                systemImage: "sun.max",
-                value: uvText(response: response)
-            )
-            }
-            Group {
-            metricCell(
-                title: "气压",
-                systemImage: "gauge.medium",
-                value: response.extras?.pressure.map { "\(Int($0.rounded())) hPa" } ?? "--"
-            )
-            metricCell(
-                title: "能见度",
-                systemImage: "eye",
-                value: response.extras?.visibilityKm.map { "\(Int($0.rounded())) km" } ?? "--"
-            )
-            metricCell(
-                title: "露点",
-                systemImage: "drop.degreesign",
-                value: WeatherFormat.temp(response.extras?.dewPoint)
-            )
-            metricCell(
-                title: "云量",
-                systemImage: "cloud",
-                value: WeatherFormat.percent(response.extras?.cloudCover)
-            )
-            metricCell(
-                title: "降水量",
-                systemImage: "cloud.rain",
-                value: response.extras?.precipMm.map { String(format: "%.1f mm", $0) } ?? "--"
-            )
+            ForEach(cells) { cell in
+                if let kind = cell.kind {
+                    Button {
+                        Haptics.tap()
+                        selectedMetric = kind
+                    } label: {
+                        metricCell(title: cell.title, systemImage: cell.systemImage, value: cell.value)
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("\(cell.title) \(cell.value)，查看详情")
+                } else {
+                    metricCell(title: cell.title, systemImage: cell.systemImage, value: cell.value)
+                }
             }
         }
     }
 
     private func uvText(response: WeatherResponse) -> String {
         guard let uv = response.extras?.uvIndex ?? response.daily?.first?.uvMax else { return "--" }
-        let level: String
-        switch uv {
-        case ..<3: level = "弱"
-        case ..<6: level = "中等"
-        case ..<8: level = "强"
-        case ..<11: level = "很强"
-        default: level = "极强"
-        }
-        return "\(Int(uv.rounded())) \(level)"
+        return "\(Int(uv.rounded())) \(WeatherFormat.uvLevel(uv))"
     }
 
     private func metricCell(title: String, systemImage: String, value: String) -> some View {
@@ -975,6 +998,7 @@ struct ContentView: View {
         }
     }
 
+
     private func sourceStatusCard(response: WeatherResponse) -> some View {
         let statuses = response.sourceStatus ?? []
         return GlassCard {
@@ -988,6 +1012,8 @@ struct ContentView: View {
                     } label: {
                         Image(systemName: "info.circle")
                             .foregroundStyle(Color.primary.opacity(0.7))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("数据源说明")
                     .popover(isPresented: $showSourceInfo) {
@@ -1005,6 +1031,7 @@ struct ContentView: View {
                         .foregroundStyle(Color.primary.opacity(0.8))
                 } else {
                     ForEach(statuses) { status in
+
 
                         let note = trimmed(status.error)
                         Button {
@@ -1033,13 +1060,9 @@ struct ContentView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(SourceLabel.displayName(status.source))详情")
+                        .accessibilityLabel("\(SourceLabel.displayName(status.source))，\(status.ok ? (note ?? "正常") : (note ?? "异常"))，查看详情")
                     }
                 }
-                Text("数据来源：和风天气、彩云天气、GRAPES 中国气象局、心知天气、福建气象（知天气）、中央气象台站实况、ECMWF 欧洲、GFS 美国、ICON 德国、GSM 日本、MET 挪威、Visual Crossing")
-                    .font(.footnote)
-                    .foregroundStyle(Color.primary.opacity(0.7))
-                    .padding(.top, 2)
                 ForEach(response.attributions ?? [], id: \.self) { line in
                     Text(line)
                         .font(.footnote)
@@ -1063,6 +1086,7 @@ struct ContentView: View {
         .multilineTextAlignment(.center)
         .padding(.top, 4)
     }
+
 
     private func summaryCard(response: WeatherResponse) -> some View {
         let clothing = WeatherInsights.clothing(response: response)
@@ -1095,6 +1119,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+
 
     @ViewBuilder
     private func airCard(response: WeatherResponse) -> some View {

@@ -1,5 +1,6 @@
 import Foundation
 
+
 struct WeatherResponse: Codable, Equatable {
     var updatedAt: String?
     var timezone: String?
@@ -35,8 +36,10 @@ struct WeatherResponse: Codable, Equatable {
     var extremeText: String? = nil
 
     var fjArea: FjAreaInfo? = nil
+
     var attributions: [String]? = nil
 }
+
 
 struct AstronomyInfo: Codable, Equatable {
     var sunrise: String? = nil
@@ -47,10 +50,12 @@ struct AstronomyInfo: Codable, Equatable {
     var moonIllumination: Double? = nil
 }
 
+
 struct FjAreaInfo: Codable, Equatable {
     var name: String? = nil
     var distanceKm: Double? = nil
 }
+
 
 struct NearbyStation: Codable, Identifiable, Equatable {
     var name: String
@@ -68,8 +73,9 @@ struct NearbyStation: Codable, Identifiable, Equatable {
 
     var observedAt: Double? = nil
 
-    var id: String { "\(source ?? "")-\(name)" }
+    var id: String { "\(source ?? "")-\(name)-\(lat ?? 0)-\(lon ?? 0)" }
 }
+
 
 struct AirQualityHour: Codable, Identifiable, Equatable {
 
@@ -198,17 +204,19 @@ struct WeatherWarning: Codable, Identifiable, Equatable {
 
     var source: String? = nil
 
-    var id: String { (title ?? "") + "|" + (expireAt ?? "") + "|" + (type ?? "") }
+    var id: String { [title ?? "", expireAt ?? "", type ?? "", sender ?? "", source ?? "", String((text ?? "").prefix(40))].joined(separator: "|") }
 }
 
 struct SourceStatus: Codable, Identifiable, Equatable {
     var source: String
     var ok: Bool
 
+
     var error: String?
 
     var id: String { source }
 }
+
 
 struct MinutelyPoint: Codable, Identifiable, Equatable {
     var time: Int64
@@ -244,7 +252,7 @@ struct Pollutant: Codable, Identifiable, Equatable {
     var name: String
     var value: Double?
     var unit: String?
-    var id: String { name }
+    var id: String { "\(name)|\(unit ?? "")" }
 }
 
 struct LifeIndex: Codable, Identifiable, Equatable {
@@ -254,8 +262,9 @@ struct LifeIndex: Codable, Identifiable, Equatable {
     var text: String?
 
     var source: String? = nil
-    var id: String { name }
+    var id: String { "\(source ?? "")|\(name)" }
 }
+
 
 struct SavedCity: Codable, Identifiable, Equatable {
 
@@ -323,6 +332,7 @@ struct HistorySummary: Codable, Equatable {
     var lastYearSameDay: HistoryLastYearSameDay? = nil
 }
 
+
 struct HistoryLastYearSameDay: Codable, Equatable {
 
     var date: String? = nil
@@ -330,6 +340,7 @@ struct HistoryLastYearSameDay: Codable, Equatable {
     var tmin: Double? = nil
     var condition: String? = nil
 }
+
 
 struct DebugInfo: Codable, Equatable {
     var generatedAt: String?
@@ -359,7 +370,7 @@ struct DebugEntry: Codable, Identifiable, Equatable {
     var error: String? = nil
     var attempts: [DebugAttempt]? = nil
 
-    var id: String { source + "|" + label }
+    var id: String { source + "|" + label + "|" + status + "|" + String(ms ?? -1) }
 }
 
 struct DebugAttempt: Codable, Equatable {

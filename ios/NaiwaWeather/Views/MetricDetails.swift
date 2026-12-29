@@ -1,5 +1,6 @@
 import SwiftUI
 
+
 enum MetricKind: String, Identifiable, CaseIterable {
     case uv, wind, humidity, air, feels, rain, sun, pressure, visibility, dewPoint
     var id: String { rawValue }
@@ -34,6 +35,7 @@ enum MetricKind: String, Identifiable, CaseIterable {
 
     static let defaultGrid: [MetricKind] = [.uv, .wind, .humidity, .air]
 
+
     func cardValue(response: WeatherResponse) -> (value: String, sub: String) {
         let extras = response.extras
         switch self {
@@ -54,7 +56,7 @@ enum MetricKind: String, Identifiable, CaseIterable {
             let uv = (hour < 6 || hour >= 19) ? 0 : (extras?.uvIndex ?? response.daily?.first?.uvMax)
             let peak = response.daily?.first?.uvMax
             return (uv.map { "\(Int($0.rounded()))" } ?? "--",
-                    [uv.map { Self.uvLevel($0) },
+                    [uv.map { WeatherFormat.uvLevel($0) },
                      peak.map { "今日峰值 \(Int($0.rounded()))" }]
                         .compactMap { $0 }.joined(separator: " · "))
         case .rain:
@@ -68,7 +70,7 @@ enum MetricKind: String, Identifiable, CaseIterable {
             return (extras?.pressure.map { "\(Int($0.rounded())) hPa" } ?? "--",
                     Self.pressureNote(extras?.pressure))
         case .visibility:
-            return (extras?.visibilityKm.map { "\(Int($0.rounded())) km" } ?? "--",
+            return (WeatherFormat.visibilityKm(extras?.visibilityKm),
                     Self.visibilityNote(extras?.visibilityKm))
         case .dewPoint:
             return (WeatherFormat.temp(extras?.dewPoint),
@@ -76,16 +78,6 @@ enum MetricKind: String, Identifiable, CaseIterable {
         }
     }
 
-    static func uvLevel(_ uv: Double) -> String {
-        switch uv {
-        case ..<1: return "无"
-        case ..<3: return "很弱"
-        case ..<6: return "弱"
-        case ..<8: return "中等"
-        case ..<11: return "强"
-        default: return "极强"
-        }
-    }
 
     private static func pressureNote(_ p: Double?) -> String {
         guard let p else { return "" }
@@ -104,6 +96,7 @@ enum MetricKind: String, Identifiable, CaseIterable {
         default: return "通透"
         }
     }
+
 
     private static func sunCardValue(response: WeatherResponse) -> (value: String, sub: String) {
         let today = response.daily?.first
@@ -154,6 +147,7 @@ struct MetricDetailView: View {
         .presentationCornerRadius(28)
         .presentationDragIndicator(.visible)
     }
+
 
     @ViewBuilder
     private var chartContent: some View {
@@ -221,6 +215,7 @@ struct MetricDetailView: View {
                 .font(.subheadline).foregroundStyle(.secondary)
         }
     }
+
 
     @ViewBuilder
     private var headline: some View {
@@ -310,6 +305,7 @@ struct MetricDetailView: View {
         default: return "很潮，注意防霉"
         }
     }
+
 
     @ViewBuilder
     private var extraSections: some View {
@@ -469,6 +465,7 @@ struct MetricDetailView: View {
     }
 }
 
+
 struct MetricGridEditorView: View {
     @Binding var kinds: [MetricKind]
     @Environment(\.dismiss) private var dismiss
@@ -536,6 +533,7 @@ struct MetricGridEditorView: View {
     }
 }
 
+
 struct SeriesChartView: View {
     let values: [Double?]
     let fallback: [Double?]?
@@ -543,6 +541,7 @@ struct SeriesChartView: View {
     let unit: String
     let utcOffsetSeconds: Int?
     let times: [Int64]
+
 
     private var points: [(index: Int, value: Double)] {
         var result: [(index: Int, value: Double)] = []

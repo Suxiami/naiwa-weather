@@ -1,5 +1,6 @@
 import SwiftUI
 
+
 struct Confidence {
     var percent: Int
     var conditionScore: Double?
@@ -53,10 +54,12 @@ enum ConfidenceCalc {
     static func hourly(_ hour: HourlyWeather, index: Int) -> Confidence? {
         let temps: [Double] = (hour.sources ?? []).compactMap { $0.temp }
         let rains: [Double] = (hour.sources ?? []).compactMap { $0.rainProb }
-        let decay = 1.0 - min(Double(max(index, 0)) * 0.0025, 0.18)
-        let note = index <= 1
+
+        let hoursAhead = max(0, (Double(hour.time) - Date().timeIntervalSince1970) / 3600)
+        let decay = 1.0 - min(hoursAhead * 0.0025, 0.18)
+        let note = hoursAhead <= 1
             ? "临近时段，时效衰减很小。"
-            : "预报时效约 \(index) 小时，越远越不确定，已做衰减。"
+            : "预报时效约 \(Int(hoursAhead.rounded())) 小时，越远越不确定，已做衰减。"
         return make(voteDetail: hour.voteDetail, temps: temps, rains: rains,
                     decay: decay, horizonNote: note)
     }
@@ -76,6 +79,7 @@ enum ConfidenceCalc {
                     rains: rains, decay: decay, horizonNote: note,
                     tempSpreadOverride: spread)
     }
+
 
     private static func make(voteDetail: [String: Int]?,
                              temps: [Double],
@@ -107,10 +111,11 @@ enum ConfidenceCalc {
         if let conditionScore { weighted += conditionScore * 0.45; weightSum += 0.45 }
         if let tempScore { weighted += tempScore * 0.35; weightSum += 0.35 }
         if let rainScore { weighted += rainScore * 0.20; weightSum += 0.20 }
-        guard weightSum > 0 else { return nil }
+
+        guard weightSum >= 0.35 else { return nil }
 
         let raw = weighted / weightSum * decay
-        let percent = Int(min(max(raw * 100, 30), 99).rounded())
+        let percent = Int(min(max(raw * 100, 5), 99).rounded())
         return Confidence(percent: percent,
                           conditionScore: conditionScore,
                           tempScore: tempScore,
@@ -139,73 +144,5 @@ enum ConfidenceCalc {
 
     private static func clamp01(_ v: Double) -> Double {
         min(max(v, 0), 1)
-    }
-}
-
-struct ConfidenceTag: View {
-    let confidence: Confidence
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.caption2)
-            Text("置信度 \(confidence.percent)%")
-                .font(.footnote.weight(.semibold).monospacedDigit())
-        }
-        .foregroundStyle(Color.white)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(Color.white.opacity(0.18), in: Capsule())
-    }
-}
-
-struct ConfidenceSectionView: View {
-    let confidence: Confidence
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("置信度")
-                    .font(.headline)
-                Text("\(confidence.percent)%")
-                    .font(.title2.weight(.bold).monospacedDigit())
-                    .foregroundStyle(confidence.color)
-                Text(confidence.level)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            scoreBar(title: "状况一致", score: confidence.conditionScore)
-            scoreBar(title: "温度离散", score: confidence.tempScore)
-            scoreBar(title: "降雨分歧", score: confidence.rainScore)
-            ForEach(confidence.explanationLines.indices, id: \.self) { i in
-                Text(confidence.explanationLines[i])
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func scoreBar(title: String, score: Double?) -> some View {
-        if let score {
-            HStack(spacing: 10) {
-                Text(title)
-                    .font(.subheadline)
-                    .frame(width: 64, alignment: .leading)
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.secondary.opacity(0.18))
-                        Capsule().fill(confidence.color)
-                            .frame(width: proxy.size.width * CGFloat(min(max(score, 0), 1)))
-                    }
-                }
-                .frame(height: 8)
-                Text("\(Int((score * 100).rounded())) 分")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 52, alignment: .trailing)
-            }
-        }
     }
 }

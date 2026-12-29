@@ -1,6 +1,7 @@
 import SwiftUI
 import WidgetKit
 
+
 struct WeatherEntry: TimelineEntry {
     var date: Date
     var response: WeatherResponse?
@@ -9,6 +10,7 @@ struct WeatherEntry: TimelineEntry {
 
     var isStaleCache: Bool = false
 }
+
 
 struct WeatherTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> WeatherEntry {
@@ -41,10 +43,13 @@ struct WeatherTimelineProvider: TimelineProvider {
         Task {
             let entry = await loadEntry()
 
-            let nextRefresh = Date().addingTimeInterval(30 * 60)
+
+            let cacheAge = SharedStore.cachedAt.map { Date().timeIntervalSince($0) } ?? 0
+            let nextRefresh = Date().addingTimeInterval(max(30 * 60 - cacheAge, 5 * 60))
             completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
         }
     }
+
 
     private func loadEntry() async -> WeatherEntry {
         let placeName = SharedStore.lastPlaceName ?? SharedStore.fallbackPlaceName
@@ -134,6 +139,7 @@ struct WeatherTimelineProvider: TimelineProvider {
     }
 }
 
+
 struct NaiwaWeatherWidget: Widget {
     let kind = "NaiwaWeatherWidget"
 
@@ -155,6 +161,7 @@ struct NaiwaWeatherWidgetBundle: WidgetBundle {
     }
 }
 
+
 struct WeatherWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: WeatherEntry
@@ -163,7 +170,7 @@ struct WeatherWidgetView: View {
         content
             .containerBackground(for: .widget) {
                 ZStack {
-                    WeatherStyle.skyGradient(for: entry.response)
+                    WeatherStyle.skyGradient(for: entry.response, at: entry.date)
                     RadialGradient(
                         colors: [Color.white.opacity(0.20), Color.clear],
                         center: .topTrailing, startRadius: 0, endRadius: 260)
@@ -199,6 +206,7 @@ struct WeatherWidgetView: View {
         }
     }
 
+
     private var placeLabel: some View {
         HStack(spacing: 3) {
             Image(systemName: "location.fill")
@@ -228,6 +236,8 @@ struct WeatherWidgetView: View {
             }
         }
         .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
     }
 
     private func highLowLine(response: WeatherResponse) -> some View {
@@ -282,8 +292,12 @@ struct WeatherWidgetView: View {
         }
     }
 
+
     private func accessoryCircular(response: WeatherResponse) -> some View {
-        Gauge(value: min(max((response.current?.temp ?? 0) + 10, 0), 50), in: 0...50) {
+        let today = response.daily?.first
+        let lo = min(today?.tmin ?? -10, response.current?.temp ?? 0) - 5
+        let hi = max(today?.tmax ?? 40, response.current?.temp ?? 0) + 5
+        return Gauge(value: min(max(response.current?.temp ?? lo, lo), hi), in: lo...hi) {
             Image(systemName: WeatherStyle.symbolName(
                 condition: response.current?.condition,
                 isNight: WeatherStyle.isNight(at: entry.date, response: response)))
@@ -306,6 +320,8 @@ struct WeatherWidgetView: View {
             }
             Text("\(response.current?.condition ?? "--") · 体感 \(WeatherFormat.temp(response.current?.feelsLike)) · 最高 \(WeatherFormat.temp(response.daily?.first?.tmax)) 最低 \(WeatherFormat.temp(response.daily?.first?.tmin))")
                 .font(.caption)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             if let summary = response.minutelySummary, !summary.isEmpty {
                 Text(summary).font(.caption2).lineLimit(1)
             }
@@ -321,6 +337,7 @@ struct WeatherWidgetView: View {
                 isNight: WeatherStyle.isNight(at: entry.date, response: response))
         )
     }
+
 
     private func glassPanel<Content: View>(
         @ViewBuilder content: () -> Content
@@ -340,6 +357,7 @@ struct WeatherWidgetView: View {
             }
     }
 
+
     private func smallView(response: WeatherResponse) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top) {
@@ -353,6 +371,9 @@ struct WeatherWidgetView: View {
                 .foregroundStyle(.white)
             conditionLine(response: response)
             highLowLine(response: response)
+            if entry.isStaleCache {
+                Text("缓存数据").font(.caption2).foregroundStyle(.white.opacity(0.7))
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -390,7 +411,7 @@ struct WeatherWidgetView: View {
     }
 
     private func largeView(response: WeatherResponse) -> some View {
-        let days = Array((response.daily ?? []).prefix(4))
+        let days = Array((response.daily ?? []).prefix(6))
         let weekMin = (response.daily ?? []).compactMap(\.tmin).min()
         let weekMax = (response.daily ?? []).compactMap(\.tmax).max()
         return VStack(spacing: 10) {
@@ -408,7 +429,7 @@ struct WeatherWidgetView: View {
             }
 
             glassPanel {
-                hourlyColumns(response: response, count: 5)
+                hourlyColumns(response: response, count: 6)
                     .padding(.vertical, 10)
                     .padding(.horizontal, 8)
             }
@@ -502,6 +523,7 @@ struct WeatherWidgetView: View {
         }
         .frame(height: 6)
     }
+
 
     private var unconfiguredView: some View {
         VStack(spacing: 10) {
