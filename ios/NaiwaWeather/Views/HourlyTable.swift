@@ -302,7 +302,7 @@ struct HourlyTableData {
             hours.map { Self.rainCell($0.rainProb, precipMm: $0.precipMm) },
             hours.indices.map { i in
                 guard let conf = ConfidenceCalc.hourly(hours[i], index: i) else {
-                    return Cell(text: "--", color: .white.opacity(0.3))
+                    return Cell(text: "--", color: Color.primary.opacity(0.3))
                 }
                 return Cell(text: "\(conf.percent)%", color: conf.color)
             },
@@ -396,7 +396,7 @@ struct HourlyTableData {
     }
 
     private static func airCell(_ v: Double?) -> Cell {
-        guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
+        guard let v else { return Cell(text: "--", color: Color.primary.opacity(0.3)) }
         let n = Int(v.rounded())
         switch v {
         case ..<51: return Cell(text: "\(n)优", color: Color(red: 0.10, green: 0.65, blue: 0.55))
@@ -408,7 +408,7 @@ struct HourlyTableData {
     }
 
     private static func uvCell(_ v: Double?) -> Cell {
-        guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
+        guard let v else { return Cell(text: "--", color: Color.primary.opacity(0.3)) }
         let n = Int(v.rounded())
         switch v {
         case ..<1: return Cell(text: "\(n)无", color: Color(red: 0.15, green: 0.60, blue: 0.35))
@@ -421,7 +421,7 @@ struct HourlyTableData {
     }
 
     private static func windCell(_ v: Double?, direction: Double?) -> Cell {
-        guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
+        guard let v else { return Cell(text: "--", color: Color.primary.opacity(0.3)) }
         let bounds: [Double] = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118]
         var level = 12
         for (i, bound) in bounds.enumerated() where v < bound {
@@ -447,7 +447,7 @@ struct HourlyTableData {
     }
 
     private static func tempCell(_ v: Double?) -> Cell {
-        guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
+        guard let v else { return Cell(text: "--", color: Color.primary.opacity(0.3)) }
         let color: Color
         switch v {
         case ..<5: color = Color(red: 0.20, green: 0.45, blue: 0.85)
@@ -460,12 +460,12 @@ struct HourlyTableData {
     }
 
     private static func percentCell(_ v: Double?, color: Color) -> Cell {
-        guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
+        guard let v else { return Cell(text: "--", color: Color.primary.opacity(0.3)) }
         return Cell(text: "\(Int(v.rounded()))%", color: color)
     }
 
     private static func pressureCell(_ v: Double?) -> Cell {
-        guard let v else { return Cell(text: "--", color: .white.opacity(0.3)) }
+        guard let v else { return Cell(text: "--", color: Color.primary.opacity(0.3)) }
         return Cell(text: "\(Int(v.rounded()))",
                     color: Color(red: 0.40, green: 0.35, blue: 0.65))
     }
@@ -489,7 +489,7 @@ struct HourlyTableData {
                 return Cell(text: Self.mmText(precipMm) + "mm",
                             color: Color(red: 0.15, green: 0.40, blue: 0.95))
             }
-            return Cell(text: "--", color: .white.opacity(0.3))
+            return Cell(text: "--", color: Color.primary.opacity(0.3))
         }
         let n = Int(v.rounded())
         let color: Color
@@ -575,7 +575,8 @@ struct HourlyTableCard: View {
 
     private var headerRow: some View {
         HStack(spacing: 8) {
-            CardTitle(text: "逐小时预报", systemImage: "clock.fill")
+            CardTitle(text: "逐小时预报", systemImage: "clock.fill",
+                      badge: response.hourly?.first?.votes.map { "模型共识 \($0) 票" })
             Spacer()
             sunTimes
             settingsMenu
@@ -592,7 +593,7 @@ struct HourlyTableCard: View {
                 Label(sunset, systemImage: "sunset.fill")
             }
             .font(.caption2.weight(.medium).monospacedDigit())
-            .foregroundStyle(Color.white.opacity(0.85))
+            .foregroundStyle(Color.primary.opacity(0.85))
             .lineLimit(1)
             .fixedSize()
         }
@@ -625,10 +626,10 @@ struct HourlyTableCard: View {
                 Text("自定义")
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Color.primary)
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Color.white.opacity(0.16), in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
+            .background(Color.primary.opacity(0.16), in: Capsule())
+            .overlay(Capsule().stroke(Color.primary.opacity(0.25), lineWidth: 1))
         }
         .accessibilityLabel("自定义逐小时行")
     }
@@ -643,7 +644,7 @@ struct HourlyTableCard: View {
     private func selectedLine(hour: HourlyWeather, index: Int) -> some View {
         HStack(spacing: 8) {
             Text("\(dayPrefix(index: index))\(WeatherFormat.hourLabel(unixTime: hour.time, utcOffsetSeconds: response.utcOffsetSeconds)) \(hour.condition ?? "") \(WeatherFormat.temp(hour.temp))")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
             diffTag(hour: hour, index: index)
             Spacer()
             Button("各源明细") { onSelect(hour) }
@@ -679,7 +680,7 @@ struct HourlyTableCard: View {
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background((diff >= 0 ? Color.orange : Color.cyan).opacity(0.35), in: Capsule())
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.primary)
         }
     }
 
@@ -692,7 +693,7 @@ struct HourlyTableCard: View {
             }
             HStack(spacing: 6) {
                 DashedLine()
-                    .stroke(Color.white.opacity(0.55),
+                    .stroke(Color.primary.opacity(0.55),
                             style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
                     .frame(width: 22, height: 3)
                 Text("24h 前温度")
@@ -700,7 +701,7 @@ struct HourlyTableCard: View {
             Spacer()
         }
         .font(.caption)
-        .foregroundStyle(Color.white.opacity(0.7))
+        .foregroundStyle(Color.primary.opacity(0.7))
     }
 
     private var tableHeight: CGFloat {
@@ -771,7 +772,7 @@ struct HourlyTableCard: View {
     private func rowLabel(_ text: String, height: CGFloat) -> some View {
         Text(text)
             .font(.caption.weight(.medium))
-            .foregroundStyle(Color.white.opacity(0.75))
+            .foregroundStyle(Color.primary.opacity(0.75))
             .frame(width: 40, height: height, alignment: .trailing)
     }
 }
@@ -864,7 +865,7 @@ struct HourlyTableContent: View, Equatable {
                 if let pill = header.pill {
                     Text(pill)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(Color.primary)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Color(red: 0.15, green: 0.55, blue: 0.45).opacity(0.75),
                                     in: Capsule())
@@ -878,15 +879,15 @@ struct HourlyTableContent: View, Equatable {
                     .frame(height: 24)
                 Text(header.condition)
                     .font(.caption2)
-                    .foregroundStyle(Color.white.opacity(0.85))
+                    .foregroundStyle(Color.primary.opacity(0.85))
                     .lineLimit(1)
             }
             .frame(width: HourlyTableLayout.colW - 4, height: HourlyTableLayout.headerH)
             .background(selectedIndex == index
-                        ? Color.white.opacity(0.28) : Color.white.opacity(0.10),
+                        ? Color.primary.opacity(0.28) : Color.primary.opacity(0.10),
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color.white.opacity(selectedIndex == index ? 0.55 : 0.16),
+                .stroke(Color.primary.opacity(selectedIndex == index ? 0.55 : 0.16),
                         lineWidth: 1))
             .frame(width: HourlyTableLayout.colW, height: HourlyTableLayout.headerH)
             .contentShape(Rectangle())
@@ -913,11 +914,11 @@ struct HourlyTableContent: View, Equatable {
             let rect = CGRect(x: x + 2, y: 0,
                               width: HourlyTableLayout.colW - 4, height: size.height)
             context.fill(Path(roundedRect: rect, cornerRadius: 12),
-                         with: .color(.white.opacity(0.10)))
+                         with: .color(Color.primary.opacity(0.10)))
             var guide = Path()
             guide.move(to: CGPoint(x: x + HourlyTableLayout.colW / 2, y: 0))
             guide.addLine(to: CGPoint(x: x + HourlyTableLayout.colW / 2, y: chartH))
-            context.stroke(guide, with: .color(.white.opacity(0.25)), lineWidth: 1)
+            context.stroke(guide, with: .color(Color.primary.opacity(0.25)), lineWidth: 1)
         }
 
         var fill = Path()
@@ -954,7 +955,7 @@ struct HourlyTableContent: View, Equatable {
             let p = chartPoint(i, v)
             if started { yesterday.addLine(to: p) } else { yesterday.move(to: p); started = true }
         }
-        context.stroke(yesterday, with: .color(.white.opacity(0.55)),
+        context.stroke(yesterday, with: .color(Color.primary.opacity(0.55)),
                        style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
 
         if !scatter {
@@ -998,7 +999,7 @@ struct HourlyTableContent: View, Equatable {
             if segment.count >= 2 {
                 let text = Text(segment.condition)
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color.primary)
                 context.draw(text, at: CGPoint(x: rect.midX, y: rect.midY),
                              anchor: .center)
             }
@@ -1017,10 +1018,10 @@ struct HourlyTableContent: View, Equatable {
                 context.fill(Path(roundedRect: rect, cornerRadius: 8),
                              with: .color(cell.color.opacity(0.95)))
                 context.stroke(Path(roundedRect: rect, cornerRadius: 8),
-                               with: .color(.white.opacity(0.22)), lineWidth: 1)
+                               with: .color(Color.primary.opacity(0.22)), lineWidth: 1)
                 let text = Text(cell.text)
                     .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color.primary)
                 context.draw(text, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
             }
             rowY += HourlyTableLayout.rowH + HourlyTableLayout.spacing
@@ -1032,7 +1033,7 @@ struct HourlyTableContent: View, Equatable {
                 .font(.caption.weight(isNow ? .bold : .medium).monospacedDigit())
                 .foregroundStyle(isNow
                                  ? Color(red: 0.55, green: 1.0, blue: 0.70)
-                                 : Color.white.opacity(0.80))
+                                 : Color.primary.opacity(0.80))
             context.draw(text,
                          at: CGPoint(x: CGFloat(i) * HourlyTableLayout.colW
                                      + HourlyTableLayout.colW / 2,

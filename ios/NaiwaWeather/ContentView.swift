@@ -4,8 +4,10 @@ struct ContentView: View {
     @StateObject private var viewModel = WeatherViewModel()
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var showSettings = false
+    @State private var selectedTab = 0
     @State private var didGuideToSettings = false
+    @State private var cardOrder: [HomeCardKind] = HomeCardKind.loadOrder()
+    @State private var hiddenCards: Set<HomeCardKind> = HomeCardKind.loadHidden()
     @State private var selectedHour: HourlyWeather?
     @State private var selectedDay: DailyWeather?
     @State private var showCities = false
@@ -43,10 +45,25 @@ struct ContentView: View {
     }
 
     var body: some View {
-        mainContent
-        .sheet(isPresented: $showSettings, onDismiss: { settingsVersion += 1 }) {
+        TabView(selection: $selectedTab) {
+            mainContent
+                .tabItem { Label("天气", systemImage: "cloud.sun.fill") }
+                .tag(0)
+            dataTab
+                .tabItem { Label("数据", systemImage: "chart.bar.fill") }
+                .tag(1)
             SettingsView(viewModel: viewModel) {
                 Task { await viewModel.configurationDidChange() }
+            }
+            .tabItem { Label("设置", systemImage: "gearshape.fill") }
+            .tag(2)
+        }
+        .tint(WTheme.green)
+        .onChange(of: selectedTab) { _, tab in
+            if tab == 0 {
+                cardOrder = HomeCardKind.loadOrder()
+                hiddenCards = HomeCardKind.loadHidden()
+                settingsVersion += 1
             }
         }
         .sheet(isPresented: $showCities) {
@@ -92,9 +109,8 @@ struct ContentView: View {
             if viewModel.isConfigured {
                 await viewModel.refresh(force: false)
             } else if !didGuideToSettings {
-
                 didGuideToSettings = true
-                showSettings = true
+                selectedTab = 2
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -122,13 +138,16 @@ struct ContentView: View {
 
         let _ = settingsVersion
         return NavigationStack {
-            ZStack {
+            ZStack(alignment: .top) {
+                WTheme.page.ignoresSafeArea()
                 WeatherBackgroundLayer(
                     activity: scrollActivity,
                     condition: viewModel.response?.current?.condition,
                     phase: backgroundPhase,
                     animated: SharedStore.effectsEnabled
                 )
+                .frame(height: 560)
+                .clipped()
                 scrollContent
             }
             .navigationTitle("")
@@ -158,16 +177,16 @@ struct ContentView: View {
 
     private var scrollContent: some View {
         ScrollView {
-            LazyVStack(spacing: 16) {
+            LazyVStack(spacing: 0) {
                 homeContent
                 if let errorMessage = viewModel.errorMessage, viewModel.isConfigured {
                     errorBanner(message: errorMessage)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 12)
                 }
             }
-            .padding(.horizontal, 16)
-
-            .padding(.top, 52)
-            .padding(.bottom, 32)
+            .padding(.top, 44)
+            .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .onScrollPhaseChange { _, phase in
@@ -179,19 +198,6 @@ struct ContentView: View {
             await viewModel.refresh(force: true)
             Haptics.success()
         }
-
-        .task(id: historyPrefetchKey) {
-            guard viewModel.isConfigured, viewModel.response != nil else { return }
-            _ = try? await WeatherService.fetchHistory(
-                latitude: viewModel.currentLatitude,
-                longitude: viewModel.currentLongitude)
-        }
-    }
-
-    private var historyPrefetchKey: String {
-        "\(viewModel.isConfigured)-\(viewModel.response != nil)-"
-            + "\(String(format: "%.2f", viewModel.currentLatitude)),"
-            + "\(String(format: "%.2f", viewModel.currentLongitude))"
     }
 
     @ViewBuilder
@@ -199,10 +205,8 @@ struct ContentView: View {
         if !viewModel.isConfigured {
             onboardingCard
         } else if let response = viewModel.response {
-
-            topCards(response: response)
-            middleCards(response: response)
-            bottomCards(response: response)
+            heroContent(response: response)
+            cardSheet(response: response)
         } else if viewModel.isLoading {
             loadingView
         } else {
@@ -222,15 +226,6 @@ struct ContentView: View {
             }
             .accessibilityLabel("城市")
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .foregroundStyle(Color.white)
-            }
-            .accessibilityLabel("设置")
-        }
         if viewModel.isLoading {
             ToolbarItem(placement: .topBarLeading) {
                 ProgressView()
@@ -240,48 +235,121 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private func topCards(response: WeatherResponse) -> some View {
-        header(response: response).cardAppear(0)
-        fourGrid(response: response).cardAppear(1)
-        TempChangeCard(response: response)
-        summaryCard(response: response).cardAppear(1)
-        TodayTomorrowCard(response: response) { selectedDay = $0 }
-        if let warnings = response.warnings, !warnings.isEmpty {
-            warningsCard(warnings: warnings, response: response)
+    private func heroContent(response: WeatherResponse) -> some View {
+        VStack(spacing: 12) {
+            header(response: response)
+            fourGrid(response: response)
         }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 16)
+    }
 
-        let minutely = trimmed(response.minutelySummary)
-        let rain2h = trimmed(response.rain2hSummary)
-        if minutely != nil || rain2h != nil {
-            minutelyCard(summary: minutely, rain2h: rain2h)
+    private func cardSheet(response: WeatherResponse) -> some View {
+        LazyVStack(spacing: 12) {
+            ForEach(cardOrder.filter { !hiddenCards.contains($0) }) { kind in
+                cardView(kind: kind, response: response)
+            }
+            footer(response: response)
         }
+        .padding(.horizontal, 12)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background(
+            WTheme.page,
+            in: UnevenRoundedRectangle(
+                topLeadingRadius: 20, bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0, topTrailingRadius: 20,
+                style: .continuous))
     }
 
     @ViewBuilder
-    private func middleCards(response: WeatherResponse) -> some View {
-        commuteCard(response: response).cardAppear(2)
-        hourlyCard(response: response).cardAppear(3)
-        HourlyTableCard(response: response, link: forecastLink) { selectedHour = $0 }
-            .cardAppear(4)
-        DailyScrollCard(response: response, link: forecastLink) { selectedDay = $0 }
-            .cardAppear(5)
-        DailyListCard(response: response, link: forecastLink) { selectedDay = $0 }
-            .cardAppear(5)
-        SunMoonCard(response: response).cardAppear(6)
+    private func cardView(kind: HomeCardKind, response: WeatherResponse) -> some View {
+        switch kind {
+        case .warnings:
+            if let warnings = response.warnings, !warnings.isEmpty {
+                warningsCard(warnings: warnings, response: response)
+            }
+        case .minutely:
+            minutelyCard(response: response)
+        case .summary:
+            summaryCard(response: response)
+        case .hourly:
+            HourlyTableCard(response: response, link: forecastLink) { selectedHour = $0 }
+        case .daily:
+            DailyScrollCard(response: response, link: forecastLink) { selectedDay = $0 }
+        case .stations:
+            if let stations = response.nearbyStations, !stations.isEmpty {
+                NearbyStationsCard(stations: stations)
+            } else if let area = response.fjArea, let name = area.name {
+                GlassCard {
+                    HStack(spacing: 10) {
+                        CardTitle(text: "附近气象站",
+                                  systemImage: "antenna.radiowaves.left.and.right",
+                                  badge: "福建气象")
+                        Spacer()
+                        Text(name)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.primary.opacity(0.75))
+                    }
+                    .padding(16)
+                }
+            }
+        case .air:
+            airCard(response: response)
+        case .indices:
+            indicesCard(response: response)
+        case .sun:
+            SunMoonCard(response: response)
+        case .today:
+            VStack(spacing: 12) {
+                TempChangeCard(response: response)
+                TodayTomorrowCard(response: response) { selectedDay = $0 }
+            }
+        }
     }
 
-    @ViewBuilder
-    private func bottomCards(response: WeatherResponse) -> some View {
-        airCard(response: response).cardAppear(7)
-        professionalCard(response: response).cardAppear(7)
-        indicesCard(response: response).cardAppear(8)
-        if let stations = response.nearbyStations, !stations.isEmpty {
-            NearbyStationsCard(stations: stations).cardAppear(8)
+    private var dataTab: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    if let response = viewModel.response {
+                        sourceStatusCard(response: response)
+                        professionalCard(response: response)
+                        if let stations = response.nearbyStations, !stations.isEmpty {
+                            NearbyStationsCard(stations: stations)
+                        }
+                        HistoryCard(latitude: viewModel.currentLatitude,
+                                    longitude: viewModel.currentLongitude)
+                        footer(response: response)
+                    } else {
+                        GlassCard {
+                            VStack(spacing: 10) {
+                                Image(systemName: "chart.bar.fill")
+                                    .font(.system(size: 36))
+                                    .foregroundStyle(WTheme.green)
+                                Text("暂无数据")
+                                    .font(.headline)
+                                Text("回天气页下拉刷新一次，这里会显示各源状态和投票明细。")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.primary.opacity(0.7))
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding(24)
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+                .padding(12)
+            }
+            .background(WTheme.page.ignoresSafeArea())
+            .navigationTitle("数据")
+            .navigationBarTitleDisplayMode(.inline)
+            .refreshable {
+                await viewModel.refresh(force: true)
+                Haptics.success()
+            }
         }
-        HistoryCard(latitude: viewModel.currentLatitude,
-                    longitude: viewModel.currentLongitude).cardAppear(9)
-        sourceStatusCard(response: response).cardAppear(9)
-        footer(response: response)
     }
 
     private var onboardingCard: some View {
@@ -292,38 +360,46 @@ struct ContentView: View {
                     .foregroundStyle(.yellow)
                 Text("W")
                     .font(.title.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.primary)
                 Text("多源共识天气。先填写你自己的接口地址和访问令牌，App 只调用这一个接口，不保存任何数据源密钥。")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(Color.primary.opacity(0.85))
                     .multilineTextAlignment(.center)
                 Button {
-                    showSettings = true
+                    selectedTab = 2
                 } label: {
                     Text("去设置填写")
                         .font(.headline)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.white)
                         .padding(.horizontal, 28)
                         .padding(.vertical, 12)
-                        .background(Color.white.opacity(0.25), in: Capsule())
+                        .background(WTheme.green, in: Capsule())
                 }
             }
             .padding(24)
             .frame(maxWidth: .infinity)
         }
+        .padding(.horizontal, 12)
         .padding(.top, 48)
     }
 
     private var loadingView: some View {
-        VStack(spacing: 14) {
-            ProgressView()
-                .tint(.white)
-                .scaleEffect(1.4)
-            Text("正在定位并拉取多源天气…")
+        VStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.white.opacity(0.35))
+                .frame(height: 180)
+            ForEach(0..<3, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(WTheme.card)
+                    .frame(height: 110)
+            }
+            Text("正在拉取多源天气…")
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(Color.white.opacity(0.9))
+                .padding(.top, 4)
         }
-        .padding(.top, 120)
+        .padding(.horizontal, 12)
+        .padding(.top, 24)
     }
 
     private var emptyView: some View {
@@ -331,33 +407,45 @@ struct ContentView: View {
             VStack(spacing: 12) {
                 Image(systemName: "cloud.slash.fill")
                     .font(.system(size: 40))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(Color.primary.opacity(0.8))
                 Text("暂无天气数据")
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.primary)
                 Text("下拉刷新，或检查设置里的接口地址和令牌。")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(Color.primary.opacity(0.8))
                 Button("重新拉取") {
                     Task { await viewModel.refresh(force: true) }
                 }
                 .buttonStyle(.bordered)
-                .tint(.white)
+                .tint(Color.primary)
             }
             .padding(24)
             .frame(maxWidth: .infinity)
         }
+        .padding(.horizontal, 12)
         .padding(.top, 64)
     }
 
     private func errorBanner(message: String) -> some View {
-        GlassCard(cornerRadius: 14) {
+        GlassCard {
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .font(.footnote)
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.primary)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func consensusBadgeText(response: WeatherResponse) -> String {
+        let sources = response.current?.sources ?? []
+        let measured = sources.filter { $0.note == nil }.count
+        let count = measured > 0 ? measured : sources.count
+        if let votes = response.current?.votes, count > 0 {
+            return "\(count) 家实测投票 · 共识 \(votes) 票"
+        }
+        if count > 0 { return "\(count) 家实测投票" }
+        return "多源共识"
     }
 
     private func header(response: WeatherResponse) -> some View {
@@ -370,18 +458,18 @@ struct ContentView: View {
                 Text(viewModel.placeName)
                     .font(.title2.weight(.medium))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.white)
 
             if let detail = viewModel.placeDetail, detail != viewModel.placeName {
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(Color.white.opacity(0.75))
             }
 
             if let note = viewModel.locationNote {
                 Text(note)
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(Color.white.opacity(0.8))
             }
 
             bigTemperature(current?.temp)
@@ -391,7 +479,7 @@ struct ContentView: View {
                     .font(.headline.weight(.semibold).monospacedDigit())
                     .contentTransition(.numericText())
                     .animation(.spring(response: 0.6, dampingFraction: 0.85), value: feels)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 5)
                     .background(Color.white.opacity(0.22), in: Capsule())
@@ -410,9 +498,9 @@ struct ContentView: View {
                     }
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(Color.white.opacity(0.6))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.white)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -420,8 +508,17 @@ struct ContentView: View {
             if let today {
                 Text("最高 \(WeatherFormat.temp(today.tmax))  最低 \(WeatherFormat.temp(today.tmin))")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(Color.white.opacity(0.9))
             }
+
+            Button {
+                Haptics.tap()
+                showCurrentDetail = true
+            } label: {
+                ConsensusBadge(text: consensusBadgeText(response: response), onDark: true)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
 
             if let updated = WeatherFormat.timeLabel(
                 iso8601: response.updatedAt,
@@ -429,7 +526,7 @@ struct ContentView: View {
             ) {
                 Text("\(updated) 更新")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(Color.white.opacity(0.7))
             }
 
         }
@@ -440,18 +537,18 @@ struct ContentView: View {
     private func bigTemperature(_ temp: Double?) -> some View {
         HStack(alignment: .top, spacing: 1) {
             Text(WeatherFormat.tempValue(temp))
-                .font(.system(size: 112, weight: .thin))
-                .tracking(-3)
+                .font(.system(size: 92, weight: .semibold, design: .rounded))
+                .tracking(-2)
                 .contentTransition(.numericText())
                 .animation(.spring(response: 0.6, dampingFraction: 0.85), value: temp)
             Text("°")
-                .font(.system(size: 56, weight: .thin))
-                .padding(.top, 14)
+                .font(.system(size: 46, weight: .semibold, design: .rounded))
+                .padding(.top, 10)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.white)
         .lineLimit(1)
         .minimumScaleFactor(0.65)
-        .padding(.leading, 30)
+        .padding(.leading, 24)
         .accessibilityLabel("当前温度 \(WeatherFormat.temp(temp))")
     }
 
@@ -464,16 +561,15 @@ struct ContentView: View {
     }
 
     private func warningCard(warning: WeatherWarning, response: WeatherResponse) -> some View {
-        GlassCard(cornerRadius: 16) {
+        GlassCard {
             VStack(alignment: .leading, spacing: 6) {
                 warningHeader(warning: warning)
                 if let text = warning.text, !text.isEmpty {
                     Text(text)
                         .font(.footnote)
-                        .foregroundStyle(Color.white.opacity(0.9))
+                        .foregroundStyle(Color.primary.opacity(0.9))
                 }
                 warningFooter(warning: warning, response: response)
-                AIWarningExplainView(response: response, placeName: viewModel.placeName)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -486,7 +582,7 @@ struct ContentView: View {
                 .foregroundStyle(Color.orange)
             Text(warning.title ?? "\(warning.type ?? "天气")预警")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.primary)
             Spacer()
             if let level = warning.level {
                 Text(level)
@@ -516,7 +612,7 @@ struct ContentView: View {
             }
         }
         .font(.caption)
-        .foregroundStyle(Color.white.opacity(0.7))
+        .foregroundStyle(Color.primary.opacity(0.7))
     }
 
     private func warningLevelColor(_ level: String) -> Color {
@@ -527,34 +623,49 @@ struct ContentView: View {
         return .orange
     }
 
-    private func minutelyCard(summary: String?, rain2h: String?) -> some View {
-        let headline = summary ?? rain2h ?? ""
+    private func minutelyCard(response: WeatherResponse) -> some View {
+        let summary = trimmed(response.minutelySummary)
+        let rain2h = trimmed(response.rain2hSummary)
+        let nextHours = Array((response.hourly ?? []).prefix(2))
+        let maxProb = nextHours.compactMap(\.rainProb).max()
+        let derived: String? = {
+            guard summary == nil, rain2h == nil, let maxProb else { return nil }
+            if maxProb < 20 { return "未来2小时大概率无雨" }
+            if maxProb >= 50 { return "未来2小时可能有雨，看逐小时" }
+            return nil
+        }()
+        let headline = summary ?? rain2h ?? derived ?? "暂无分钟降水数据"
         let subline = (summary != nil && rain2h != nil && rain2h != summary) ? rain2h : nil
-        return GlassCard(cornerRadius: 16) {
+        let okNames = Set((response.sourceStatus ?? []).filter(\.ok).map(\.source))
+        let badgeParts = ["和风", "彩云", "福建气象"].filter { okNames.contains($0) }
+        let badge = badgeParts.isEmpty ? nil : badgeParts.joined(separator: "+")
+        return GlassCard {
             VStack(alignment: .leading, spacing: 10) {
-                CardTitle(text: "未来2小时降水", systemImage: "cloud.rain.fill")
+                CardTitle(text: "未来2小时降水", systemImage: "cloud.rain.fill",
+                          badge: badge)
                 HStack(spacing: 10) {
-
                     Image(systemName: Self.precipIcon(headline))
                         .font(.system(size: 20))
-                        .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
+                        .foregroundStyle(Color(red: 0.25, green: 0.60, blue: 0.95))
                         .frame(width: 34, height: 28)
                         .layoutPriority(1)
                     Text(headline)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.primary)
                     Spacer()
                 }
                 if let subline {
                     Label(subline, systemImage: "drop.fill")
                         .font(.footnote)
-                        .foregroundStyle(Color.white.opacity(0.85))
+                        .foregroundStyle(Color.primary.opacity(0.85))
                 }
-                if let points = viewModel.response?.minutely, !points.isEmpty {
-                    MinutelyChartView(points: points, utcOffsetSeconds: viewModel.response?.utcOffsetSeconds)
+                if let points = response.minutely, !points.isEmpty {
+                    MinutelyChartView(points: points,
+                                      utcOffsetSeconds: response.utcOffsetSeconds)
                 }
             }
-            .padding(14)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -585,27 +696,27 @@ struct ContentView: View {
             Haptics.tap()
             selectedMetric = kind
         } label: {
-            GlassCard(cornerRadius: 18) {
+            GlassCard {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Label(kind.title, systemImage: kind.systemImage)
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.75))
+                            .foregroundStyle(Color.primary.opacity(0.75))
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(.white.opacity(0.5))
+                            .foregroundStyle(Color.primary.opacity(0.5))
                     }
                     Text(card.value)
                         .font(.title2.weight(.semibold).monospacedDigit())
                         .contentTransition(.numericText())
                         .animation(.spring(response: 0.6, dampingFraction: 0.85), value: card.value)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Text(card.sub.isEmpty ? " " : card.sub)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(Color.primary.opacity(0.75))
                         .lineLimit(1)
                 }
                 .padding(14)
@@ -734,113 +845,20 @@ struct ContentView: View {
     }
 
     private func metricCell(title: String, systemImage: String, value: String) -> some View {
-        GlassCard(cornerRadius: 18) {
+        GlassCard {
             VStack(alignment: .leading, spacing: 8) {
                 Label(title, systemImage: systemImage)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(Color.primary.opacity(0.75))
                 Text(value)
                     .font(.title2.weight(.medium).monospacedDigit())
                     .contentTransition(.numericText())
                     .animation(.spring(response: 0.6, dampingFraction: 0.85), value: value)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.primary)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private func hourlyCard(response: WeatherResponse) -> some View {
-        let hours = Array((response.hourly ?? []).prefix(24))
-
-        let showPrecip = hours.contains { ($0.precipMm ?? 0) >= 0.1 }
-        return GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                CardTitle(text: "逐小时预报", systemImage: "clock.fill")
-                HourlyChartView(hours: hours, utcOffsetSeconds: response.utcOffsetSeconds) { hour in
-                    selectedHour = hour
-                }
-                if hours.isEmpty {
-                    Text("暂无逐小时数据")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.8))
-                } else {
-                    ScrollView(.horizontal) {
-                        LazyHStack(spacing: 6) {
-                            ForEach(hours.indices, id: \.self) { index in
-                                let hour = hours[index]
-                                Button {
-                                    Haptics.tap()
-                                    selectedHour = hour
-                                } label: {
-                                    hourlyColumn(
-                                        hour: hour,
-                                        isNow: index == 0,
-                                        showPrecip: showPrecip,
-                                        utcOffsetSeconds: response.utcOffsetSeconds
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .scrollTargetBehavior(.viewAligned)
-                    .scrollIndicators(.hidden)
-                    .onScrollPhaseChange { _, phase in
-                        let scrolling = phase == .tracking || phase == .interacting
-                            || phase == .decelerating
-                        scrollActivity.setAux(scrolling)
-                    }
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func hourlyColumn(hour: HourlyWeather, isNow: Bool, showPrecip: Bool,
-                              utcOffsetSeconds: Int?) -> some View {
-        let night = WeatherStyle.isNight(unixTime: hour.time, response: viewModel.response)
-        return VStack(spacing: 8) {
-            Text(isNow ? "现在" : WeatherFormat.hourLabel(unixTime: hour.time, utcOffsetSeconds: utcOffsetSeconds))
-                .font(.footnote.weight(isNow ? .bold : .medium))
-                .foregroundStyle(.white.opacity(isNow ? 1 : 0.85))
-            Image(systemName: WeatherStyle.symbolName(condition: hour.condition, isNight: night))
-                .font(.system(size: 20))
-                .foregroundStyle(WeatherStyle.symbolColor(condition: hour.condition, isNight: night))
-                .frame(width: 34, height: 28)
-                .layoutPriority(1)
-            Text(
-                (hour.rainProb ?? 0) > 0
-                    ? WeatherFormat.percent(hour.rainProb)
-                    : " "
-            )
-            .font(.caption2.weight(.semibold).monospacedDigit())
-            .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
-            if showPrecip {
-
-                Text(
-                    (hour.precipMm ?? 0) >= 0.1
-                        ? WeatherFormat.precipMm(hour.precipMm)
-                        : " "
-                )
-                .font(.caption2.weight(.bold).monospacedDigit())
-                .foregroundStyle(Color(red: 0.45, green: 0.78, blue: 1.0))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            }
-            Text(WeatherFormat.temp(hour.temp))
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(.white)
-        }
-        .frame(width: 56)
-        .padding(.vertical, 8)
-        .background(
-            isNow ? Color.white.opacity(0.16) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
-        .contentShape(Rectangle())
     }
 
     private func sourceStatusCard(response: WeatherResponse) -> some View {
@@ -855,7 +873,7 @@ struct ContentView: View {
                         showSourceInfo = true
                     } label: {
                         Image(systemName: "info.circle")
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(Color.primary.opacity(0.7))
                     }
                     .accessibilityLabel("数据源说明")
                     .popover(isPresented: $showSourceInfo) {
@@ -870,7 +888,7 @@ struct ContentView: View {
                 if statuses.isEmpty {
                     Text("暂无数据源状态")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(Color.primary.opacity(0.8))
                 } else {
                     ForEach(statuses) { status in
 
@@ -885,18 +903,18 @@ struct ContentView: View {
                                     .frame(width: 9, height: 9)
                                 Text(SourceLabel.displayName(status.source))
                                     .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Color.primary)
                                     .layoutPriority(1)
                                 Spacer(minLength: 12)
 
                                 Text(status.ok ? (note ?? "正常") : (note ?? "异常"))
                                     .font(.footnote)
-                                    .foregroundStyle(.white.opacity(status.ok && note != nil ? 0.9 : 0.75))
+                                    .foregroundStyle(Color.primary.opacity(status.ok && note != nil ? 0.9 : 0.75))
                                     .multilineTextAlignment(.trailing)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Image(systemName: "chevron.right")
                                     .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.white.opacity(0.5))
+                                    .foregroundStyle(Color.primary.opacity(0.5))
                             }
                             .contentShape(Rectangle())
                         }
@@ -906,7 +924,7 @@ struct ContentView: View {
                 }
                 Text("数据来源：和风天气、彩云天气、GRAPES 中国气象局、心知天气、福建气象（知天气）、中央气象台站实况、ECMWF 欧洲、GFS 美国、ICON 德国、GSM 日本、MET 挪威")
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(Color.primary.opacity(0.7))
                     .padding(.top, 2)
             }
             .padding(16)
@@ -922,7 +940,7 @@ struct ContentView: View {
             Text("点天气状况、逐小时或某一天，可看置信度、投票拆分和各源明细")
         }
         .font(.caption)
-        .foregroundStyle(.white.opacity(0.6))
+        .foregroundStyle(Color.primary.opacity(0.6))
         .multilineTextAlignment(.center)
         .padding(.top, 4)
     }
@@ -930,95 +948,32 @@ struct ContentView: View {
     private func summaryCard(response: WeatherResponse) -> some View {
         let clothing = WeatherInsights.clothing(response: response)
         let summary = WeatherInsights.summary(response: response)
-        return GlassCard(cornerRadius: 16) {
+        return GlassCard {
             VStack(alignment: .leading, spacing: 8) {
                 Label(summary, systemImage: "sparkles")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.primary)
                 if let keypoint = trimmed(response.forecastKeypoint),
                    keypoint != summary {
                     Label(keypoint, systemImage: "text.quote")
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(Color.primary.opacity(0.85))
                 }
-                Divider().overlay(Color.white.opacity(0.18))
+                Divider().overlay(WTheme.line)
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "tshirt.fill").foregroundStyle(.yellow)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("穿衣：\(clothing.title)")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
                         if !clothing.detail.isEmpty {
                             Text(clothing.detail)
-                                .font(.footnote).foregroundStyle(.white.opacity(0.85))
+                                .font(.footnote).foregroundStyle(Color.primary.opacity(0.85))
                         }
                     }
-                }
-                AISectionView(response: response, placeName: viewModel.placeName) {
-                    showSettings = true
                 }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    @ViewBuilder
-    private func commuteCard(response: WeatherResponse) -> some View {
-        let slots = WeatherInsights.commuteSlots()
-        if !slots.isEmpty {
-            GlassCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    CardTitle(text: "上下班天气", systemImage: "briefcase.fill")
-                    ForEach(slots) { slot in
-                        commuteRow(slot: slot, response: response)
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    private func commuteRow(slot: WeatherInsights.CommuteSlot,
-                            response: WeatherResponse) -> some View {
-        let hour = WeatherInsights.slotWeather(slot: slot, response: response)
-        return HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(slot.name).font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.white)
-                Text(slot.range).font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.7))
-            }
-            .frame(width: 96, alignment: .leading)
-            commuteRowDetail(hour: hour, response: response)
-        }
-    }
-
-    @ViewBuilder
-    private func commuteRowDetail(hour: HourlyWeather?,
-                                  response: WeatherResponse) -> some View {
-        if let hour {
-            let night = WeatherStyle.isNight(unixTime: hour.time, response: response)
-            Image(systemName: WeatherStyle.symbolName(condition: hour.condition, isNight: night))
-                .font(.system(size: 20))
-                .foregroundStyle(WeatherStyle.symbolColor(condition: hour.condition, isNight: night))
-                .frame(width: 34, height: 28)
-                .layoutPriority(1)
-            Text(hour.condition ?? "--").font(.subheadline)
-                .foregroundStyle(Color.white)
-            Spacer()
-            Text(WeatherFormat.temp(hour.temp))
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.white)
-            if (hour.rainProb ?? 0) >= 30 {
-                Label(WeatherFormat.percent(hour.rainProb), systemImage: "umbrella.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color(red: 0.65, green: 0.85, blue: 1.0))
-            }
-        } else {
-            Text("已过 / 暂无").font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.6))
-            Spacer()
         }
     }
 
@@ -1028,7 +983,7 @@ struct ContentView: View {
         if let air = response.airQuality, let aqi = air.aqi {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    CardTitle(text: "空气质量", systemImage: "aqi.medium")
+                    CardTitle(text: "空气质量", systemImage: "aqi.medium", badge: air.source.map { SourceLabel.displayName($0) })
                     airSummary(air: air, aqi: aqi)
                     pollutantsGrid(air: air)
                     if hourly.count >= 2 {
@@ -1059,15 +1014,15 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(air.category ?? "--")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color.primary)
                 if let primary = air.primaryPollutant {
                     Text("首要污染物 \(primary)")
                         .font(.subheadline)
-                        .foregroundStyle(Color.white.opacity(0.85))
+                        .foregroundStyle(Color.primary.opacity(0.85))
                 }
                 if let advice = air.advice {
                     Text(advice).font(.footnote)
-                        .foregroundStyle(Color.white.opacity(0.8))
+                        .foregroundStyle(Color.primary.opacity(0.8))
                 }
             }
             Spacer()
@@ -1089,12 +1044,12 @@ struct ContentView: View {
     private func pollutantCell(item: Pollutant) -> some View {
         VStack(spacing: 1) {
             Text(item.name).font(.caption)
-                .foregroundStyle(Color.white.opacity(0.7))
+                .foregroundStyle(Color.primary.opacity(0.7))
             Text(pollutantValueText(item: item))
                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.primary)
             Text(item.unit ?? "").font(.caption2)
-                .foregroundStyle(Color.white.opacity(0.55))
+                .foregroundStyle(Color.primary.opacity(0.55))
         }
     }
 
@@ -1112,25 +1067,25 @@ struct ContentView: View {
         if !indices.isEmpty {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    CardTitle(text: "生活指数", systemImage: "heart.text.square.fill")
+                    CardTitle(text: "生活指数", systemImage: "heart.text.square.fill", badge: indices.first?.source.map { SourceLabel.displayName($0) })
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         ForEach(indices) { idx in
                             VStack(alignment: .leading, spacing: 3) {
                                 Label(idx.name.replacingOccurrences(of: "指数", with: ""),
                                       systemImage: indexIcon(idx.name))
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.75))
+                                    .foregroundStyle(Color.primary.opacity(0.75))
                                 Text(idx.category ?? "--")
-                                    .font(.headline).foregroundStyle(.white)
+                                    .font(.headline).foregroundStyle(Color.primary)
                                 if let source = trimmed(idx.source) {
                                     Text("来源：\(SourceLabel.displayName(source))")
                                         .font(.caption2)
-                                        .foregroundStyle(.white.opacity(0.55))
+                                        .foregroundStyle(Color.primary.opacity(0.55))
                                 }
                             }
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(WTheme.cardAlt, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                     }
                 }

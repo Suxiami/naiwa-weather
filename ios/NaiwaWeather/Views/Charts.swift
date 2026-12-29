@@ -9,7 +9,7 @@ struct HourlyChartView: View {
     var body: some View {
         let pts = Array(hours.prefix(24)).filter { $0.temp != nil }
         if pts.count < 2 {
-            Text("暂无曲线数据").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+            Text("暂无曲线数据").font(.subheadline).foregroundStyle(Color.primary.opacity(0.8))
         } else {
             VStack(spacing: 4) {
                 GeometryReader { geo in
@@ -20,7 +20,7 @@ struct HourlyChartView: View {
                     ForEach([0, 6, 12, 18, 23], id: \.self) { i in
                         if i < pts.count {
                             Text(WeatherFormat.hourLabel(unixTime: pts[i].time, utcOffsetSeconds: utcOffsetSeconds))
-                                .font(.caption2).foregroundStyle(.white.opacity(0.65))
+                                .font(.caption2).foregroundStyle(Color.primary.opacity(0.65))
                             if i != 23 { Spacer() }
                         }
                     }
@@ -71,13 +71,13 @@ struct HourlyChartView: View {
                 path.move(to: CGPoint(x: p.x, y: 0))
                 path.addLine(to: CGPoint(x: p.x, y: size.height))
             }
-            .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            Circle().fill(.white).frame(width: 9, height: 9)
+            .stroke(Color.primary.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            Circle().fill(Color.primary).frame(width: 9, height: 9)
                 .overlay(Circle().stroke(Color.cyan, lineWidth: 2))
                 .position(p)
             Text("\(WeatherFormat.hourLabel(unixTime: pts[i].time, utcOffsetSeconds: utcOffsetSeconds)) \(WeatherFormat.temp(pts[i].temp))\((pts[i].rainProb ?? 0) > 0 ? " 💧" + WeatherFormat.percent(pts[i].rainProb) : "")\((pts[i].precipMm ?? 0) >= 0.1 ? " " + WeatherFormat.precipMm(pts[i].precipMm) : "")")
                 .font(.caption2.weight(.bold).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.primary)
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 .background(Color.black.opacity(0.45), in: Capsule())
                 .position(x: min(max(p.x, 44), size.width - 44), y: 12)
@@ -135,7 +135,7 @@ private struct HourlyChartBase: View, Equatable {
             band.addLine(to: point(i, r[0]))
         }
         band.closeSubpath()
-        context.fill(band, with: .color(.white.opacity(0.14)))
+        context.fill(band, with: .color(Color.primary.opacity(0.14)))
 
         let points = pts.enumerated().map { point($0.offset, $0.element.temp ?? lo) }
         if points.count > 1 {
@@ -159,11 +159,11 @@ private struct HourlyChartBase: View, Equatable {
             let p = point(i, pt.temp ?? lo)
             context.fill(Path(ellipseIn: CGRect(x: p.x - 2.5, y: p.y - 2.5,
                                                 width: 5, height: 5)),
-                         with: .color(.white))
+                         with: .color(Color.primary))
             if i % 3 == 0 {
                 let label = Text(WeatherFormat.temp(pt.temp))
                     .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color.primary)
                 context.draw(label, at: CGPoint(x: p.x, y: p.y - 13), anchor: .center)
             }
         }
@@ -181,7 +181,7 @@ struct MinutelyChartView: View {
                 ForEach(points) { pt in
                     let v = max(pt.precip ?? 0, 0)
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(v > 0 ? Color(red: 0.45, green: 0.78, blue: 1.0) : Color.white.opacity(0.18))
+                        .fill(v > 0 ? Color(red: 0.45, green: 0.78, blue: 1.0) : Color.primary.opacity(0.18))
                         .frame(height: max(CGFloat(v / maxV) * 56, 3))
                         .frame(maxWidth: .infinity)
                 }
@@ -195,7 +195,7 @@ struct MinutelyChartView: View {
                 Text("+2小时")
             }
             .font(.caption2)
-            .foregroundStyle(.white.opacity(0.65))
+            .foregroundStyle(Color.primary.opacity(0.65))
         }
     }
 }
@@ -212,12 +212,12 @@ struct AirQualityHourlyView: View {
             HStack {
                 Text("未来逐小时 AQI")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.white.opacity(0.75))
+                    .foregroundStyle(Color.primary.opacity(0.75))
                 Spacer()
                 if let peak = values.max() {
                     Text("最高 \(Int(peak.rounded()))")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.75))
+                        .foregroundStyle(Color.primary.opacity(0.75))
                 }
             }
             HStack(alignment: .bottom, spacing: 3) {
@@ -243,7 +243,7 @@ struct AirQualityHourlyView: View {
                                              utcOffsetSeconds: utcOffsetSeconds))
             }
             .font(.caption2)
-            .foregroundStyle(.white.opacity(0.65))
+            .foregroundStyle(Color.primary.opacity(0.65))
         }
     }
 
@@ -275,7 +275,7 @@ struct SunArcView: View {
                         p.move(to: CGPoint(x: 0, y: h - 6))
                         p.addLine(to: CGPoint(x: w, y: h - 6))
                     }
-                    .stroke(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .stroke(Color.primary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
 
                     Path { p in
                         p.move(to: CGPoint(x: 14, y: h - 6))
@@ -305,23 +305,23 @@ struct SunArcView: View {
             .frame(height: 92)
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Label("日出", systemImage: "sunrise.fill").font(.caption).foregroundStyle(.white.opacity(0.75))
+                    Label("日出", systemImage: "sunrise.fill").font(.caption).foregroundStyle(Color.primary.opacity(0.75))
                     Text(WeatherFormat.timeLabel(iso8601: today?.sunrise, utcOffsetSeconds: utcOffsetSeconds) ?? "--")
-                        .font(.headline.monospacedDigit()).foregroundStyle(.white)
+                        .font(.headline.monospacedDigit()).foregroundStyle(Color.primary)
                 }
                 Spacer()
                 if let phase = today?.moonPhase {
                     VStack(spacing: 1) {
-                        Text(moonPhaseName(phase)).font(.caption).foregroundStyle(.white.opacity(0.75))
+                        Text(moonPhaseName(phase)).font(.caption).foregroundStyle(Color.primary.opacity(0.75))
                         Text("\(WeatherFormat.timeLabel(iso8601: today?.moonrise, utcOffsetSeconds: utcOffsetSeconds) ?? "--") 月升")
-                            .font(.subheadline.monospacedDigit()).foregroundStyle(.white)
+                            .font(.subheadline.monospacedDigit()).foregroundStyle(Color.primary)
                     }
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 1) {
-                    Label("日落", systemImage: "sunset.fill").font(.caption).foregroundStyle(.white.opacity(0.75))
+                    Label("日落", systemImage: "sunset.fill").font(.caption).foregroundStyle(Color.primary.opacity(0.75))
                     Text(WeatherFormat.timeLabel(iso8601: today?.sunset, utcOffsetSeconds: utcOffsetSeconds) ?? "--")
-                        .font(.headline.monospacedDigit()).foregroundStyle(.white)
+                        .font(.headline.monospacedDigit()).foregroundStyle(Color.primary)
                 }
             }
         }
@@ -350,11 +350,11 @@ struct WindCompassView: View {
     var body: some View {
         HStack(spacing: 16) {
             ZStack {
-                Circle().stroke(Color.white.opacity(0.3), lineWidth: 1.5)
+                Circle().stroke(Color.primary.opacity(0.3), lineWidth: 1.5)
                 ForEach(0..<8, id: \.self) { i in
                     Text(["北", "东北", "东", "东南", "南", "西南", "西", "西北"][i])
                         .font(.caption2.weight(i % 2 == 0 ? .bold : .regular))
-                        .foregroundStyle(.white.opacity(i == 0 ? 1 : 0.65))
+                        .foregroundStyle(Color.primary.opacity(i == 0 ? 1 : 0.65))
                         .offset(y: -34)
                         .rotationEffect(.degrees(Double(i) * 45))
                 }
@@ -365,17 +365,17 @@ struct WindCompassView: View {
                         .rotationEffect(.degrees(degree + 180))
                         .animation(.spring(response: 0.8, dampingFraction: 0.7), value: degree)
                 }
-                Circle().fill(.white).frame(width: 6, height: 6)
+                Circle().fill(Color.primary).frame(width: 6, height: 6)
             }
             .frame(width: 92, height: 92)
             VStack(alignment: .leading, spacing: 5) {
                 Text(WeatherFormat.windDirectionName(degree: degree))
-                    .font(.title3.weight(.semibold)).foregroundStyle(.white)
+                    .font(.title3.weight(.semibold)).foregroundStyle(Color.primary)
                 if let scale {
-                    Text("\(Int(scale.rounded())) 级风").font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                    Text("\(Int(scale.rounded())) 级风").font(.subheadline).foregroundStyle(Color.primary.opacity(0.85))
                 }
                 if let gustKmh {
-                    Text("阵风 \(WeatherFormat.wind(gustKmh))").font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                    Text("阵风 \(WeatherFormat.wind(gustKmh))").font(.subheadline).foregroundStyle(Color.primary.opacity(0.85))
                 }
             }
             Spacer()
@@ -388,7 +388,7 @@ struct AQIGaugeView: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Color.white.opacity(0.2), lineWidth: 9)
+            Circle().stroke(Color.primary.opacity(0.2), lineWidth: 9)
             Circle()
                 .trim(from: 0, to: min(max(aqi / 300, 0), 1))
                 .stroke(color, style: StrokeStyle(lineWidth: 9, lineCap: .round))
@@ -396,8 +396,8 @@ struct AQIGaugeView: View {
                 .animation(.spring(response: 0.9, dampingFraction: 0.8), value: aqi)
             VStack(spacing: 0) {
                 Text("\(Int(aqi.rounded()))")
-                    .font(.title.weight(.bold).monospacedDigit()).foregroundStyle(.white)
-                Text("AQI").font(.caption2).foregroundStyle(.white.opacity(0.7))
+                    .font(.title.weight(.bold).monospacedDigit()).foregroundStyle(Color.primary)
+                Text("AQI").font(.caption2).foregroundStyle(Color.primary.opacity(0.7))
             }
         }
         .frame(width: 92, height: 92)

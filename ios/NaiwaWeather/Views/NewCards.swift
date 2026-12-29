@@ -15,9 +15,9 @@ struct TempChangeCard: View {
                             .foregroundStyle(diff < 0 ? Color.cyan : Color.orange)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(headline(diff: diff))
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
                             Text(subtitle(ymax: ymax, tmax: tmax))
-                                .font(.caption).foregroundStyle(.white.opacity(0.75))
+                                .font(.caption).foregroundStyle(Color.primary.opacity(0.75))
                         }
                         Spacer()
                     }
@@ -88,14 +88,14 @@ struct TodayTomorrowCard: View {
             GlassCard(cornerRadius: 18) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.85))
                         Spacer()
                         Image(systemName: WeatherStyle.symbolName(condition: day.condition, isNight: false))
                             .foregroundStyle(WeatherStyle.symbolColor(condition: day.condition, isNight: false))
                     }
                     Text("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
-                        .font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-                    Text(day.condition ?? "--").font(.subheadline).foregroundStyle(.white.opacity(0.9))
+                        .font(.title2.weight(.semibold).monospacedDigit()).foregroundStyle(Color.primary)
+                    Text(day.condition ?? "--").font(.subheadline).foregroundStyle(Color.primary.opacity(0.9))
                     HStack(spacing: 8) {
                         if let aqi = day.aqi {
                             Label("AQI \(Int(aqi.rounded()))", systemImage: "aqi.medium")
@@ -176,7 +176,7 @@ struct DailyScrollCard: View {
 
         let confs = days.indices.map { ConfidenceCalc.daily(days[$0], index: $0) }
         self.confidences = confs.map { $0?.percent }
-        self.confidenceColors = confs.map { $0?.color ?? .white }
+        self.confidenceColors = confs.map { $0?.color ?? Color.primary }
         self.weekMin = days.compactMap(\.tmin).min()
         self.weekMax = days.compactMap(\.tmax).max()
     }
@@ -214,10 +214,10 @@ struct DailyScrollCard: View {
                 Text("自定义")
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Color.primary)
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Color.white.opacity(0.16), in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
+            .background(Color.primary.opacity(0.16), in: Capsule())
+            .overlay(Capsule().stroke(Color.primary.opacity(0.25), lineWidth: 1))
         }
         .accessibilityLabel("自定义天卡")
     }
@@ -227,7 +227,7 @@ struct DailyScrollCard: View {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        CardTitle(text: "未来 8 天", systemImage: "calendar")
+                        CardTitle(text: "未来 \(days.count) 天", systemImage: "calendar", badge: days.first?.votes.map { "共识 \($0) 票" })
                         Spacer()
                         customMenu
                     }
@@ -329,7 +329,7 @@ private struct DayColumnCard: View, Equatable {
             }
             .frame(width: 96, height: cardHeight - 24, alignment: .top)
             .padding(.vertical, 12)
-            .background(Color.white.opacity(linked ? 0.22 : 0.08),
+            .background(Color.primary.opacity(linked ? 0.22 : 0.08),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -347,16 +347,16 @@ private struct DayColumnCard: View, Equatable {
     private var topPart: some View {
         Text(WeatherFormat.weekdayLabel(dateString: day.date, isToday: index == 0))
             .font(.subheadline.weight(index == 0 ? .bold : .medium))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Color.primary)
         Text(WeatherFormat.monthDayLabel(dateString: day.date))
-            .font(.caption2).foregroundStyle(Color.white.opacity(0.65))
+            .font(.caption2).foregroundStyle(Color.primary.opacity(0.65))
         if config.showChange { changeTag }
         if config.showDayNight {
             Image(systemName: WeatherStyle.symbolName(condition: day.conditionDay ?? day.condition, isNight: false))
                 .font(.title3)
                 .foregroundStyle(WeatherStyle.symbolColor(condition: day.conditionDay ?? day.condition, isNight: false))
             Text(day.conditionDay ?? day.condition ?? "--")
-                .font(.caption).foregroundStyle(Color.white.opacity(0.9)).lineLimit(1)
+                .font(.caption).foregroundStyle(Color.primary.opacity(0.9)).lineLimit(1)
         }
     }
 
@@ -367,45 +367,45 @@ private struct DayColumnCard: View, Equatable {
         } else {
             Text("\(WeatherFormat.tempValue(day.tmin))°–\(WeatherFormat.temp(day.tmax))")
                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.primary)
         }
         if config.showDayNight {
             HStack(spacing: 3) {
                 Image(systemName: "moon.fill").font(.caption2)
                 Text(day.conditionNight ?? "--").font(.caption2).lineLimit(1)
             }
-            .foregroundStyle(Color.white.opacity(0.75))
+            .foregroundStyle(Color.primary.opacity(0.75))
         }
         if config.showWind, let wind = day.windMaxKmh {
             Label("\(windArrow(day.windDirDegree))\(WeatherFormat.wind(wind))",
                   systemImage: "wind")
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.75))
+                .foregroundStyle(Color.primary.opacity(0.75))
         }
         if config.showGust, let gust = day.windGustMaxKmh {
             Label("阵风 \(WeatherFormat.wind(gust))", systemImage: "wind")
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.75))
+                .foregroundStyle(Color.primary.opacity(0.75))
         }
         if config.showRain {
             Label("降雨 \(WeatherFormat.percent(day.rainProb))",
                   systemImage: "cloud.rain.fill")
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(Color.white.opacity(0.75))
+                .foregroundStyle(Color.primary.opacity(0.75))
         }
         if config.showAir, let aqi = day.aqi {
             Text("AQI \(Int(aqi.rounded()))")
                 .font(.caption2.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(aqiColor(aqi).opacity(0.35), in: Capsule())
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.primary)
         }
         if config.showConfidence, let confidence {
             Text("置信 \(confidence)%")
                 .font(.caption2.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(confidenceColor.opacity(0.35), in: Capsule())
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.primary)
         }
     }
 
@@ -417,14 +417,14 @@ private struct DayColumnCard: View, Equatable {
                 Text(WeatherFormat.temp(day.tmax))
             }
             .font(.caption2.weight(.semibold).monospacedDigit())
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Color.primary)
             GeometryReader { geo in
                 let lo = weekMin ?? 0
                 let span = max((weekMax ?? 1) - lo, 0.1)
                 let start = CGFloat(((day.tmin ?? lo) - lo) / span)
                 let end = CGFloat(((day.tmax ?? lo) - lo) / span)
                 Capsule()
-                    .fill(Color.white.opacity(0.18))
+                    .fill(Color.primary.opacity(0.18))
                     .overlay(alignment: .leading) {
                         Capsule()
                             .fill(LinearGradient(
@@ -456,10 +456,10 @@ private struct DayColumnCard: View, Equatable {
             } else if diff <= -2 {
                 tag("降温 \(Int(abs(diff).rounded()))°", .cyan)
             } else {
-                tag("平稳", .white.opacity(0.5))
+                tag("平稳", Color.primary.opacity(0.5))
             }
         } else {
-            tag("—", .white.opacity(0.5))
+            tag("—", Color.primary.opacity(0.5))
         }
     }
 
@@ -468,7 +468,7 @@ private struct DayColumnCard: View, Equatable {
             .font(.caption2.weight(.bold))
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(color.opacity(0.30), in: Capsule())
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.primary)
     }
 
     private func aqiColor(_ aqi: Double) -> Color {
@@ -492,12 +492,12 @@ struct DailyListCard: View {
         let weekMax = days.compactMap(\.tmax).max()
         GlassCard {
             VStack(alignment: .leading, spacing: 6) {
-                CardTitle(text: "8 天预报", systemImage: "calendar")
+                CardTitle(text: "\(days.count) 天预报", systemImage: "calendar")
                     .padding(.bottom, 4)
                 if days.isEmpty {
                     Text("暂无逐日数据")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(Color.primary.opacity(0.8))
                 } else {
                     ForEach(days.indices, id: \.self) { index in
                         let day = days[index]
@@ -510,10 +510,10 @@ struct DailyListCard: View {
                         }
                         .buttonStyle(.plain)
                         .background(index == link.dayIndex
-                                    ? Color.white.opacity(0.14) : Color.clear,
+                                    ? Color.primary.opacity(0.14) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         if index < days.count - 1 {
-                            Divider().overlay(Color.white.opacity(0.18))
+                            Divider().overlay(Color.primary.opacity(0.18))
                         }
                     }
                 }
@@ -529,7 +529,7 @@ struct DailyListCard: View {
         HStack(spacing: 10) {
             Text(WeatherFormat.weekdayLabel(dateString: day.date, isToday: isToday))
                 .font(.subheadline.weight(isToday ? .bold : .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.primary)
                 .frame(width: 44, alignment: .leading)
             VStack(spacing: 2) {
                 Image(systemName: WeatherStyle.symbolName(condition: day.condition, isNight: false))
@@ -541,13 +541,13 @@ struct DailyListCard: View {
             .frame(width: 40)
             Text(WeatherFormat.temp(day.tmin))
                 .font(.subheadline.monospacedDigit())
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(Color.primary.opacity(0.8))
                 .frame(width: 40, alignment: .trailing)
             temperatureBar(tmin: day.tmin, tmax: day.tmax,
                            weekMin: weekMin, weekMax: weekMax)
             Text(WeatherFormat.temp(day.tmax))
                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.primary)
                 .frame(width: 40, alignment: .leading)
         }
         .padding(.vertical, 6)
@@ -590,10 +590,10 @@ struct SunMoonCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 CardTitle(text: "日月之行", systemImage: "sun.and.horizon.fill")
                 SunArcView(today: today, utcOffsetSeconds: response.utcOffsetSeconds)
-                Divider().overlay(Color.white.opacity(0.18))
+                Divider().overlay(Color.primary.opacity(0.18))
                 events(today: today)
                 glowLabel(today: today)
-                Divider().overlay(Color.white.opacity(0.18))
+                Divider().overlay(Color.primary.opacity(0.18))
                 CardTitle(text: "风向风力", systemImage: "wind")
                 WindCompassView(degree: response.extras?.windDirDegree,
                                 scale: response.extras?.windScale,
@@ -608,7 +608,7 @@ struct SunMoonCard: View {
     private func glowLabel(today: DailyWeather?) -> some View {
         if let glow = glowText(today: today) {
             Label(glow, systemImage: "camera.fill")
-                .font(.footnote).foregroundStyle(Color.white.opacity(0.9))
+                .font(.footnote).foregroundStyle(Color.primary.opacity(0.9))
         }
     }
 
@@ -641,11 +641,11 @@ struct SunMoonCard: View {
             Image(systemName: event.symbol)
                 .foregroundStyle(iconColor)
             Text(event.name).font(.caption)
-                .foregroundStyle(Color.white.opacity(0.75))
+                .foregroundStyle(Color.primary.opacity(0.75))
             Text(WeatherFormat.timeLabel(iso8601: event.time,
                                          utcOffsetSeconds: response.utcOffsetSeconds) ?? "--")
                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.primary)
         }
         .frame(maxWidth: .infinity)
     }
@@ -690,7 +690,7 @@ struct NearbyStationsCard: View {
     var body: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 10) {
-                CardTitle(text: "附近气象站", systemImage: "antenna.radiowaves.left.and.right")
+                CardTitle(text: "附近气象站", systemImage: "antenna.radiowaves.left.and.right", badge: stations.first?.source)
                 ForEach(stations) { station in
                     Button { selected = station } label: {
                     HStack(spacing: 10) {
@@ -700,7 +700,7 @@ struct NearbyStationsCard: View {
                                 .lineLimit(1)
                             Text(subtitle(station))
                                 .font(.caption2)
-                                .foregroundStyle(Color.white.opacity(0.65))
+                                .foregroundStyle(Color.primary.opacity(0.65))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
@@ -718,7 +718,7 @@ struct NearbyStationsCard: View {
                             .frame(width: 46, alignment: .trailing)
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.white.opacity(0.45))
+                            .foregroundStyle(Color.primary.opacity(0.45))
                     }
                     .contentShape(Rectangle())
                     }
@@ -859,12 +859,12 @@ struct HistoryCard: View {
                 HistorySummaryView(summary: summary)
             }
             Text("Open-Meteo 历史数据，月均温中位数。")
-                .font(.caption).foregroundStyle(Color.white.opacity(0.65))
+                .font(.caption).foregroundStyle(Color.primary.opacity(0.65))
         } else if loading {
             HStack(spacing: 10) {
-                ProgressView().tint(Color.white)
+                ProgressView().tint(Color.primary)
                 Text("拉取中…").font(.subheadline)
-                    .foregroundStyle(Color.white.opacity(0.85))
+                    .foregroundStyle(Color.primary.opacity(0.85))
             }
         } else {
 
@@ -875,13 +875,13 @@ struct HistoryCard: View {
                 } label: {
                     Label("重试", systemImage: "arrow.clockwise")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(Color.primary)
                 }
             } else {
                 HStack(spacing: 10) {
-                    ProgressView().tint(Color.white)
+                    ProgressView().tint(Color.primary)
                     Text("拉取中…").font(.subheadline)
-                        .foregroundStyle(Color.white.opacity(0.85))
+                        .foregroundStyle(Color.primary.opacity(0.85))
                 }
             }
         }
@@ -925,7 +925,7 @@ struct HistoryChartView: View {
     var body: some View {
         if points.count < 2 {
             Text("暂无历史数据").font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.8))
+                .foregroundStyle(Color.primary.opacity(0.8))
         } else {
             VStack(spacing: 4) {
                 GeometryReader { geo in
@@ -947,7 +947,7 @@ struct HistoryChartView: View {
         let stepX = w / CGFloat(max(pts.count - 1, 1))
         return ZStack {
             bandPath(pts: pts, lo: lo, hi: hi, height: h, stepX: stepX)
-                .fill(Color.white.opacity(0.14))
+                .fill(Color.primary.opacity(0.14))
             meanPath(pts: pts, lo: lo, hi: hi, height: h, stepX: stepX)
                 .stroke(LinearGradient(colors: [Color.cyan, Color.yellow, Color.orange],
                                        startPoint: .leading, endPoint: .trailing),
@@ -1007,11 +1007,11 @@ struct HistoryChartView: View {
                      width: CGFloat, height: CGFloat, stepX: CGFloat) -> some View {
         let x = CGFloat(i) * stepX
         let y = yPosition(value: point.mean, lo: lo, hi: hi, height: height)
-        Circle().fill(Color.white).frame(width: 5, height: 5)
+        Circle().fill(Color.primary).frame(width: 5, height: 5)
             .position(x: x, y: y)
         Text(WeatherFormat.temp(point.mean))
             .font(.caption2.weight(.semibold).monospacedDigit())
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Color.primary)
             .position(x: min(max(x, 16), width - 16),
                       y: max(y - (i % 2 == 0 ? 13 : 27), 8))
     }
@@ -1021,7 +1021,7 @@ struct HistoryChartView: View {
             ForEach(points.indices, id: \.self) { i in
                 Text(monthLabel(points[i].month.month))
                     .font(.caption2)
-                    .foregroundStyle(Color.white.opacity(0.65))
+                    .foregroundStyle(Color.primary.opacity(0.65))
                     .frame(maxWidth: .infinity)
             }
         }
@@ -1056,12 +1056,12 @@ struct HistoryMonthExtrasView: View {
                 if let extremeLine {
                     Text(extremeLine)
                         .font(.caption)
-                        .foregroundStyle(Color.white.opacity(0.75))
+                        .foregroundStyle(Color.primary.opacity(0.75))
                 }
                 if let hotDaysLine {
                     Text(hotDaysLine)
                         .font(.caption)
-                        .foregroundStyle(Color.white.opacity(0.75))
+                        .foregroundStyle(Color.primary.opacity(0.75))
                 }
             }
         }
@@ -1074,13 +1074,13 @@ struct HistoryMonthExtrasView: View {
             HStack {
                 Text("月降雨量")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.white.opacity(0.75))
+                    .foregroundStyle(Color.primary.opacity(0.75))
                 Spacer()
                 if let wettest = pts.max(by: { ($0.precipMm ?? 0) < ($1.precipMm ?? 0) }),
                    let value = wettest.precipMm {
                     Text("最多 \(historyMonthLabel(wettest.month)) \(Int(value.rounded())) mm")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.75))
+                        .foregroundStyle(Color.primary.opacity(0.75))
                 }
             }
             HStack(alignment: .bottom, spacing: 3) {
@@ -1089,7 +1089,7 @@ struct HistoryMonthExtrasView: View {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(v > 0
                               ? Color(red: 0.45, green: 0.78, blue: 1.0).opacity(0.85)
-                              : Color.white.opacity(0.18))
+                              : Color.primary.opacity(0.18))
                         .frame(height: max(CGFloat(v / maxV) * 44, 3))
                         .frame(maxWidth: .infinity)
                 }
@@ -1099,7 +1099,7 @@ struct HistoryMonthExtrasView: View {
                 ForEach(pts) { month in
                     Text(historyMonthLabel(month.month))
                         .font(.caption2)
-                        .foregroundStyle(Color.white.opacity(0.65))
+                        .foregroundStyle(Color.primary.opacity(0.65))
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -1152,7 +1152,7 @@ struct HistorySummaryView: View {
     var body: some View {
         if !cells.isEmpty || lastYearLine != nil {
             VStack(alignment: .leading, spacing: 10) {
-                Divider().overlay(Color.white.opacity(0.18))
+                Divider().overlay(Color.primary.opacity(0.18))
                 if !cells.isEmpty {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
                                         GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -1160,14 +1160,14 @@ struct HistorySummaryView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(cells[i].title)
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Color.white.opacity(0.75))
+                                    .foregroundStyle(Color.primary.opacity(0.75))
                                 Text(cells[i].value)
                                     .font(.headline.monospacedDigit())
-                                    .foregroundStyle(Color.white)
+                                    .foregroundStyle(Color.primary)
                             }
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.white.opacity(0.10),
+                            .background(Color.primary.opacity(0.10),
                                         in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                     }
@@ -1175,7 +1175,7 @@ struct HistorySummaryView: View {
                 if let lastYearLine {
                     Label(lastYearLine, systemImage: "clock.arrow.circlepath")
                         .font(.subheadline)
-                        .foregroundStyle(Color.white.opacity(0.9))
+                        .foregroundStyle(Color.primary.opacity(0.9))
                 }
             }
         }

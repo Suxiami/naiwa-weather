@@ -1,10 +1,49 @@
 import SwiftUI
+import UIKit
+
+enum WTheme {
+    static let page = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor.black
+            : UIColor(red: 0.980, green: 0.980, blue: 0.980, alpha: 1)
+    })
+    static let card = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1)
+            : UIColor.white
+    })
+    static let cardAlt = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.173, green: 0.173, blue: 0.180, alpha: 1)
+            : UIColor(red: 0.961, green: 0.961, blue: 0.961, alpha: 1)
+    })
+    static let line = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.220, green: 0.220, blue: 0.227, alpha: 1)
+            : UIColor(red: 0.933, green: 0.933, blue: 0.933, alpha: 1)
+    })
+    static let green = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0, green: 0.780, blue: 0.502, alpha: 1)
+            : UIColor(red: 0, green: 0.725, blue: 0.475, alpha: 1)
+    })
+    static let textMain = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor.white
+            : UIColor(red: 0.2, green: 0.2, blue: 0.2, alpha: 1)
+    })
+    static let textSub = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.922, green: 0.922, blue: 0.961, alpha: 0.6)
+            : UIColor(red: 0.4, green: 0.4, blue: 0.4, alpha: 1)
+    })
+}
 
 struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat
     let content: Content
 
-    init(cornerRadius: CGFloat = 20, @ViewBuilder content: () -> Content) {
+    init(cornerRadius: CGFloat = 12, @ViewBuilder content: () -> Content) {
         self.cornerRadius = cornerRadius
         self.content = content()
     }
@@ -13,31 +52,47 @@ struct GlassCard<Content: View>: View {
         content
             .background {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [Color.white.opacity(0.16), Color.white.opacity(0.08)],
-                        startPoint: .top, endPoint: .bottom))
+                    .fill(WTheme.card)
                     .overlay {
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.32),
-                                             Color.white.opacity(0.10)],
-                                    startPoint: .top, endPoint: .bottom),
-                                lineWidth: 0.5)
+                            .strokeBorder(WTheme.line, lineWidth: 0.5)
                     }
             }
+    }
+}
+
+struct ConsensusBadge: View {
+    let text: String
+    var onDark: Bool = false
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.semibold).monospacedDigit())
+            .foregroundStyle(onDark ? Color.white : WTheme.green)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(
+                onDark ? Color.white.opacity(0.22) : WTheme.green.opacity(0.12),
+                in: Capsule())
+            .lineLimit(1)
     }
 }
 
 struct CardTitle: View {
     let text: String
     let systemImage: String
+    var badge: String? = nil
 
     var body: some View {
-        Label(text, systemImage: systemImage)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(.white.opacity(0.75))
-            .textCase(.uppercase)
+        HStack(spacing: 8) {
+            Label(text, systemImage: systemImage)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(WTheme.textMain)
+            Spacer(minLength: 8)
+            if let badge, !badge.isEmpty {
+                ConsensusBadge(text: badge)
+            }
+        }
     }
 }
 

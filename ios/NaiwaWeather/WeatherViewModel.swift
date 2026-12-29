@@ -105,7 +105,8 @@ final class WeatherViewModel: ObservableObject {
         }
     }
 
-    func refresh(force: Bool, refreshSource: String? = nil) async {
+    func refresh(force: Bool, refreshSource: String? = nil,
+                 queueIfLoading: Bool = true) async {
         guard SharedStore.isConfigured else {
             isConfigured = false
             return
@@ -113,7 +114,9 @@ final class WeatherViewModel: ObservableObject {
         isConfigured = true
         guard !isLoading else {
 
-            if force { refreshQueued = true; queuedRefreshSource = refreshSource }
+            if force, queueIfLoading {
+                refreshQueued = true; queuedRefreshSource = refreshSource
+            }
             return
         }
         if !force, let lastFetchAt,

@@ -358,7 +358,7 @@ struct DebugEntry: Codable, Identifiable, Equatable {
     var error: String? = nil
     var attempts: [DebugAttempt]? = nil
 
-    var id: String { source + "|" + label + "|" + status + "|" + String(ms ?? -1) }
+    var id: String { source + "|" + label }
 }
 
 struct DebugAttempt: Codable, Equatable {
