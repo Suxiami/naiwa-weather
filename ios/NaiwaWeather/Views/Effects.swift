@@ -70,7 +70,6 @@ struct WeatherBackgroundLayer: View {
     }
 }
 
-
 private struct StaticSkyLayer: View, Equatable {
     let condition: String?
     let phase: WeatherBackgroundView.Phase
@@ -99,7 +98,6 @@ private struct StaticSkyLayer: View, Equatable {
         }
     }
 }
-
 
 private enum SkyPainter {
     static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color {
@@ -212,7 +210,6 @@ private enum SkyPainter {
                 endPoint: CGPoint(x: 0, y: size.height * 0.14)))
     }
 
-
     static func drawColorFields(context: inout GraphicsContext, size: CGSize,
                                 category: WeatherStyle.Category,
                                 phase: WeatherBackgroundView.Phase,
@@ -283,17 +280,17 @@ private enum SkyPainter {
         let heavy = category == .rain || category == .thunder
         switch phase {
         case .day:
-            if !heavy {
+            if category == .clear || category == .partly || category == .unknown {
                 drawSun(context: &context, size: size,
-                        center: CGPoint(x: size.width * 0.82, y: size.height * 0.15),
-                        radius: 30,
-                        strength: category == .clear ? 1 : 0.5)
+                        center: CGPoint(x: size.width * 0.76, y: size.height * 0.16),
+                        radius: 22,
+                        strength: category == .clear ? 0.9 : 0.45)
             }
         case .twilight:
-            if !heavy {
+            if !heavy, category != .overcast, category != .fog {
                 drawSun(context: &context, size: size,
-                        center: CGPoint(x: size.width * 0.80, y: size.height * 0.32),
-                        radius: 36, strength: 0.85)
+                        center: CGPoint(x: size.width * 0.76, y: size.height * 0.34),
+                        radius: 27, strength: 0.8)
             }
         case .night:
             if category == .clear || category == .unknown {
@@ -374,7 +371,6 @@ private enum SkyPainter {
                 center: center, startRadius: 0, endRadius: radius))
     }
 }
-
 
 private struct DynamicSkyLayer: View {
     let category: WeatherStyle.Category
@@ -702,10 +698,11 @@ private struct SunGlowLayer: View {
 
     var body: some View {
         let heavy = category == .rain || category == .thunder
+            || category == .overcast || category == .fog
         if !heavy {
             let center = phase == .twilight
-                ? CGPoint(x: size.width * 0.80, y: size.height * 0.32)
-                : CGPoint(x: size.width * 0.82, y: size.height * 0.15)
+                ? CGPoint(x: size.width * 0.76, y: size.height * 0.34)
+                : CGPoint(x: size.width * 0.76, y: size.height * 0.16)
             let radius = size.width * 0.55
             Circle()
                 .fill(RadialGradient(

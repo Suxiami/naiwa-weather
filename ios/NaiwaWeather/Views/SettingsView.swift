@@ -1,10 +1,8 @@
 import SwiftUI
 import UIKit
 
-
 struct SettingsView: View {
     @ObservedObject var viewModel: WeatherViewModel
-
     var onSaved: () -> Void = {}
 
     @State private var baseURL: String = SharedStore.baseURL
@@ -134,12 +132,47 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink {
+                        SourceStatusPageView(viewModel: viewModel)
+                    } label: {
+                        Label("数据源状态", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                    NavigationLink {
+                        if let response = viewModel.response {
+                            CurrentDetailView(response: response)
+                        } else {
+                            Text("暂无数据，回天气页下拉刷新一次。")
+                                .foregroundStyle(.secondary)
+                        }
+                    } label: {
+                        Label("投票与置信度", systemImage: "checkmark.seal")
+                    }
+                    NavigationLink {
+                        StationsPageView(viewModel: viewModel)
+                    } label: {
+                        Label("附近气象站", systemImage: "mappin.and.ellipse")
+                    }
+                    if let attributions = viewModel.response?.attributions,
+                       !attributions.isEmpty {
+                        ForEach(attributions, id: \.self) { line in
+                            Label(line, systemImage: "doc.text")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("数据与来源")
+                } footer: {
+                    Text("各数据源本次参与情况、投票拆分与附近气象站都在这里。历史天气已移到天气页卡片。")
+                }
+
+                Section {
+                    NavigationLink {
                         DebugLogView(viewModel: viewModel)
                     } label: {
-                        Label("日志", systemImage: "list.bullet.rectangle")
+                        Label("日志与额度", systemImage: "list.bullet.rectangle")
                     }
                 } footer: {
-                    Text("最近一次请求各数据源每一路的状态、耗时与错误，可复制导出。")
+                    Text("最近一次请求各数据源每一路的状态、耗时与错误，及云端额度记数，可复制导出。")
                 }
 
                 Section {
@@ -204,7 +237,6 @@ struct SettingsView: View {
     }
 
     private func testConnection() async {
-
         if let lastTestAt, Date().timeIntervalSince(lastTestAt) < 10 {
             testSucceeded = false
             testResult = "刚测过，稍等几秒再测。"
@@ -230,11 +262,11 @@ struct SettingsView: View {
             testResult = "连接成功：当前\(condition) \(temp)"
         } catch {
             testSucceeded = false
-            testResult = "连接失败：\(error.localizedDescription)"
+            testResult = ErrorText.chinese(for: error)
+                .map { "连接失败：\($0)" } ?? "连接失败，下拉刷新再试。"
         }
     }
 }
-
 
 struct DebugLogView: View {
     @ObservedObject var viewModel: WeatherViewModel
@@ -555,5 +587,166 @@ private struct DebugRowView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+struct SourceStatusPageView: View {
+    @ObservedObject var viewModel: WeatherViewModel
+    @State private var selectedSource: SourceStatus?
+    @State private var showSourceInfo = false
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                if let response = viewModel.response {
+                    statusCard(response: response)
+                } else {
+                    GlassCard {
+                        VStack(spacing: 10) {
+                            Image(systemName: "chart.bar")
+                                .font(.system(size: 30))
+                                .foregroundStyle(WTheme.green)
+                            Text("暂无数据").font(.headline)
+                            Text("回天气页下拉刷新一次，这里会显示各源状态和投票明细。")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.primary.opacity(0.7))
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(24)
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 32)
+        }
+        .background(PageBackground())
+        .navigationTitle("数据源状态")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable {
+            if await viewModel.refresh(force: true) { Haptics.success() }
+        }
+        .sheet(item: $selectedSource) { status in
+            if let response = viewModel.response {
+                SourceDetailView(status: status, response: response)
+            }
+        }
+    }
+
+    private func statusCard(response: WeatherResponse) -> some View {
+        let statuses = response.sourceStatus ?? []
+        return GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    CardTitle(text: "数据源状态",
+                              systemImage: "antenna.radiowaves.left.and.right")
+                    Spacer()
+                    Button {
+                        Haptics.tap()
+                        showSourceInfo = true
+                    } label: {
+                        Image(systemName: "info.circle")
+                            .foregroundStyle(Color.primary.opacity(0.7))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("数据源说明")
+                    .popover(isPresented: $showSourceInfo) {
+                        Text("这里列的是本次实际参与共识的数据源，福建气象（知天气）只在龙岩本地范围内参与；某家异常时其余源照常出结果。")
+                            .font(.subheadline)
+                            .padding(16)
+                            .frame(width: 260)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .presentationCompactAdaptation(.popover)
+                    }
+                }
+                if statuses.isEmpty {
+                    Text("暂无数据源状态")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.primary.opacity(0.8))
+                } else {
+                    ForEach(statuses) { status in
+                        let note = ErrorText.chineseSourceNote(status.error)
+                        Button {
+                            Haptics.tap()
+                            selectedSource = status
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Circle()
+                                    .fill(status.ok ? Color.green : Color.red)
+                                    .frame(width: 9, height: 9)
+                                Text(SourceLabel.displayName(status.source))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Color.primary)
+                                    .layoutPriority(1)
+                                Spacer(minLength: 12)
+                                Text(status.ok ? (note ?? "正常") : (note ?? "异常"))
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.primary.opacity(0.8))
+                                    .multilineTextAlignment(.trailing)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Color.primary.opacity(0.5))
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(SourceLabel.displayName(status.source))，\(status.ok ? (note ?? "正常") : (note ?? "异常"))，查看详情")
+                    }
+                }
+                ForEach(response.attributions ?? [], id: \.self) { line in
+                    Text(line)
+                        .font(.footnote)
+                        .foregroundStyle(Color.primary.opacity(0.7))
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct StationsPageView: View {
+    @ObservedObject var viewModel: WeatherViewModel
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                if let stations = viewModel.response?.nearbyStations,
+                   !stations.isEmpty {
+                    NearbyStationsCard(stations: stations)
+                } else if let area = viewModel.response?.fjArea,
+                          let name = area.name {
+                    GlassCard {
+                        HStack(spacing: 10) {
+                            CardTitle(text: "附近气象站",
+                                      systemImage: "antenna.radiowaves.left.and.right",
+                                      badge: "福建气象")
+                            Spacer()
+                            Text(name)
+                                .font(.subheadline)
+                                .foregroundStyle(Color.primary.opacity(0.75))
+                        }
+                        .padding(16)
+                    }
+                } else {
+                    GlassCard {
+                        Text("暂无附近气象站数据，回天气页下拉刷新一次。")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.primary.opacity(0.8))
+                            .padding(20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 32)
+        }
+        .background(PageBackground())
+        .navigationTitle("附近气象站")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

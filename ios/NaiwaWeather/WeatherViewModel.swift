@@ -3,25 +3,20 @@ import CoreLocation
 import Foundation
 import WidgetKit
 
-
 @MainActor
 final class WeatherViewModel: ObservableObject {
     @Published private(set) var response: WeatherResponse?
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var placeName: String
-
     @Published private(set) var placeDetail: String?
-
     @Published private(set) var locationNote: String?
     @Published private(set) var isConfigured: Bool
-
 
     @Published private(set) var selectedCity: SavedCity?
     @Published private(set) var savedCities: [SavedCity] = SharedStore.savedCities
 
     private let locationManager = LocationManager()
-
     private(set) var currentLatitude = SharedStore.fallbackLatitude
     private(set) var currentLongitude = SharedStore.fallbackLongitude
     private var lastFetchAt: Date?
@@ -52,7 +47,6 @@ final class WeatherViewModel: ObservableObject {
         }
     }
 
-
     func configurationDidChange() async {
         isConfigured = SharedStore.isConfigured
         WidgetCenter.shared.reloadAllTimelines()
@@ -61,10 +55,8 @@ final class WeatherViewModel: ObservableObject {
         }
     }
 
-
     func refreshIfStale() async {
         guard isConfigured else { return }
-
         if errorMessage != nil, let lastAttemptAt,
            Date().timeIntervalSince(lastAttemptAt) < 180 {
             return
@@ -78,7 +70,6 @@ final class WeatherViewModel: ObservableObject {
 
     func selectCity(_ city: SavedCity?) async {
         if selectedCity?.id == city?.id {
-
             if response == nil || errorMessage != nil {
                 await refresh(force: true)
             }
@@ -90,7 +81,6 @@ final class WeatherViewModel: ObservableObject {
         if let city {
             placeName = city.name
             placeDetail = city.detail
-
             response = SharedStore.cachedResponse(cityID: city.id)
             lastFetchAt = SharedStore.cachedAt(cityID: city.id)
             updateAgeNote()
@@ -119,7 +109,6 @@ final class WeatherViewModel: ObservableObject {
         savedCities.append(city)
         SharedStore.savedCities = savedCities
     }
-
 
     func moveCities(fromOffsets: IndexSet, toOffset: Int) {
         var cities = savedCities
@@ -150,7 +139,6 @@ final class WeatherViewModel: ObservableObject {
         }
         isConfigured = true
         guard !isLoading else {
-
             if force, queueIfLoading {
                 refreshQueued = true; queuedRefreshSource = refreshSource
             }
@@ -176,13 +164,11 @@ final class WeatherViewModel: ObservableObject {
             }
         }
 
-
         var latitude = SharedStore.fallbackLatitude
         var longitude = SharedStore.fallbackLongitude
         var note: String?
 
         if let city = selectedCity {
-
             latitude = city.latitude
             longitude = city.longitude
             placeName = city.name
@@ -192,8 +178,6 @@ final class WeatherViewModel: ObservableObject {
             latitude = coordinate.latitude
             longitude = coordinate.longitude
             note = nil
-
-
             SharedStore.saveLastCoordinate(latitude: latitude, longitude: longitude)
             pendingGeocode = Task { await locationManager.reverseGeocode(coordinate) }
         } else if let lastLat = SharedStore.lastLatitude,
@@ -207,7 +191,6 @@ final class WeatherViewModel: ObservableObject {
             placeName = SharedStore.fallbackPlaceName
             placeDetail = SharedStore.fallbackPlaceDetail
             note = "定位失败，使用默认位置（龙岩新罗）"
-
         }
         locationNote = note
         currentLatitude = latitude
@@ -226,7 +209,6 @@ final class WeatherViewModel: ObservableObject {
                 pendingGeocode = nil
                 return false
             }
-
             guard result.response.current?.temp != nil
                     || !(result.response.daily ?? []).isEmpty else {
                 errorMessage = "天气服务返回了空数据，稍后再下拉刷新。"
@@ -264,7 +246,7 @@ final class WeatherViewModel: ObservableObject {
             pendingGeocode?.cancel()
             pendingGeocode = nil
             guard selectedCity?.id == cityIDAtStart else { return false }
-            errorMessage = error.localizedDescription
+            errorMessage = ErrorText.chinese(for: error)
             if response == nil {
                 response = selectedCity.map { SharedStore.cachedResponse(cityID: $0.id) }
                     ?? SharedStore.cachedResponse()

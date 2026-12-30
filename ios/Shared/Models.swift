@@ -1,6 +1,5 @@
 import Foundation
 
-
 struct WeatherResponse: Codable, Equatable {
     var updatedAt: String?
     var timezone: String?
@@ -14,32 +13,22 @@ struct WeatherResponse: Codable, Equatable {
     var minutely: [MinutelyPoint]?
     var extras: WeatherExtras?
     var airQuality: AirQuality?
+    var airQualitySources: [AirQualitySource]? = nil
     var indices: [LifeIndex]?
     var sourceStatus: [SourceStatus]?
     var yesterday: YesterdayWeather?
     var yesterdayHourly: [YesterdayHour]?
-
     var forecastKeypoint: String? = nil
-
     var rain2hSummary: String? = nil
-
     var airQualityHourly: [AirQualityHour]? = nil
-
     var nearbyStations: [NearbyStation]? = nil
-
     var debug: DebugInfo? = nil
-
     var astronomy: AstronomyInfo? = nil
-
     var perceivedTip: String? = nil
-
     var extremeText: String? = nil
-
     var fjArea: FjAreaInfo? = nil
-
     var attributions: [String]? = nil
 }
-
 
 struct AstronomyInfo: Codable, Equatable {
     var sunrise: String? = nil
@@ -50,12 +39,10 @@ struct AstronomyInfo: Codable, Equatable {
     var moonIllumination: Double? = nil
 }
 
-
 struct FjAreaInfo: Codable, Equatable {
     var name: String? = nil
     var distanceKm: Double? = nil
 }
-
 
 struct NearbyStation: Codable, Identifiable, Equatable {
     var name: String
@@ -68,17 +55,13 @@ struct NearbyStation: Codable, Identifiable, Equatable {
     var gustKmh: Double?
     var dewPoint: Double?
     var distanceKm: Double?
-
     var source: String? = nil
-
     var observedAt: Double? = nil
 
     var id: String { "\(source ?? "")-\(name)-\(lat ?? 0)-\(lon ?? 0)" }
 }
 
-
 struct AirQualityHour: Codable, Identifiable, Equatable {
-
     var time: Int64
     var aqi: Double? = nil
     var id: Int64 { time }
@@ -95,9 +78,7 @@ struct CurrentWeather: Codable, Equatable {
     var feelsLike: Double?
     var humidity: Double?
     var windKmh: Double?
-
     var votes: String?
-
     var voteDetail: [String: Int]?
     var sources: [SourceCurrent]?
 }
@@ -107,20 +88,16 @@ struct SourceCurrent: Codable, Identifiable, Equatable {
     var condition: String?
     var temp: Double?
     var rainProb: Double?
-
     var observedAt: Double?
-
     var note: String? = nil
 
     var id: String { source }
 }
 
 struct HourlyWeather: Codable, Identifiable, Equatable {
-
     var time: Int64
     var condition: String?
     var temp: Double?
-
     var tempRange: [Double]?
     var rainProb: Double?
     var rainProbMax: Double?
@@ -130,25 +107,21 @@ struct HourlyWeather: Codable, Identifiable, Equatable {
     var humidity: Double?
     var windKmh: Double?
     var windGustKmh: Double?
-
     var windDirDegree: Double?
     var uvIndex: Double?
     var pressure: Double?
     var cloudCover: Double?
     var aqi: Double?
     var sources: [SourceCurrent]?
-
     var precipMm: Double? = nil
     var dewPoint: Double? = nil
     var visibilityKm: Double? = nil
-
     var snowfallCm: Double? = nil
 
     var id: Int64 { time }
 }
 
 struct DailyWeather: Codable, Identifiable, Equatable {
-
     var date: String
     var condition: String?
     var tmax: Double?
@@ -169,14 +142,11 @@ struct DailyWeather: Codable, Identifiable, Equatable {
     var windGustMaxKmh: Double?
     var windDirDegree: Double?
     var sources: [SourceDaily]?
-
     var precipMm: Double? = nil
     var humidity: Double? = nil
     var cloudCover: Double? = nil
     var visibilityKm: Double? = nil
-
     var snowfallCm: Double? = nil
-
     var sunshineHours: Double? = nil
     var feelsLikeMax: Double? = nil
     var feelsLikeMin: Double? = nil
@@ -201,7 +171,6 @@ struct WeatherWarning: Codable, Identifiable, Equatable {
     var type: String?
     var text: String?
     var expireAt: String?
-
     var source: String? = nil
 
     var id: String { [title ?? "", expireAt ?? "", type ?? "", sender ?? "", source ?? "", String((text ?? "").prefix(40))].joined(separator: "|") }
@@ -210,13 +179,10 @@ struct WeatherWarning: Codable, Identifiable, Equatable {
 struct SourceStatus: Codable, Identifiable, Equatable {
     var source: String
     var ok: Bool
-
-
     var error: String?
 
     var id: String { source }
 }
-
 
 struct MinutelyPoint: Codable, Identifiable, Equatable {
     var time: Int64
@@ -244,8 +210,14 @@ struct AirQuality: Codable, Equatable {
     var primaryPollutant: String?
     var advice: String?
     var pollutants: [Pollutant]?
-
     var source: String? = nil
+}
+
+struct AirQualitySource: Codable, Identifiable, Equatable {
+    var source: String
+    var aqi: Double?
+    var category: String? = nil
+    var id: String { source }
 }
 
 struct Pollutant: Codable, Identifiable, Equatable {
@@ -260,27 +232,18 @@ struct LifeIndex: Codable, Identifiable, Equatable {
     var category: String?
     var level: String?
     var text: String?
-
     var source: String? = nil
     var id: String { "\(source ?? "")|\(name)" }
 }
 
-
 struct SavedCity: Codable, Identifiable, Equatable {
-
     var name: String
-
     var detail: String?
-
     var latitude: Double
     var longitude: Double
-
     var elevation: Double? = nil
-
     var admin2: String? = nil
-
     var admin3: String? = nil
-
     var population: Int? = nil
     var id: String { "\(name)|\(latitude)|\(longitude)" }
 }
@@ -300,7 +263,6 @@ struct YesterdayHour: Codable, Identifiable, Equatable {
 
 struct HistoryResponse: Codable, Equatable {
     var months: [HistoryMonth]
-
     var summary: HistorySummary? = nil
 }
 
@@ -309,38 +271,29 @@ struct HistoryMonth: Codable, Identifiable, Equatable {
     var mean: Double?
     var tmax: Double?
     var tmin: Double?
-
     var precipMm: Double? = nil
-
     var tmaxExtreme: Double? = nil
-
     var tminExtreme: Double? = nil
-
     var hotDays: Int? = nil
     var id: String { month }
 }
 
 struct HistorySummary: Codable, Equatable {
-
     var annualPrecipMm: Double? = nil
-
     var tmaxExtreme: Double? = nil
-
     var tminExtreme: Double? = nil
-
     var hotDays: Int? = nil
     var lastYearSameDay: HistoryLastYearSameDay? = nil
+    var sameDayYears: [HistoryLastYearSameDay]? = nil
 }
 
-
 struct HistoryLastYearSameDay: Codable, Equatable {
-
     var date: String? = nil
     var tmax: Double? = nil
     var tmin: Double? = nil
     var condition: String? = nil
+    var precipMm: Double? = nil
 }
-
 
 struct DebugInfo: Codable, Equatable {
     var generatedAt: String?
@@ -362,7 +315,6 @@ struct QuotaInfo: Codable, Equatable, Identifiable {
 struct DebugEntry: Codable, Identifiable, Equatable {
     var source: String
     var label: String
-
     var status: String
     var httpStatus: Int? = nil
     var ms: Int? = nil

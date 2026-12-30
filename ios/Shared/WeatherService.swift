@@ -44,7 +44,9 @@ enum WeatherService {
         } catch let error as WeatherServiceError {
             throw error
         } catch let error as URLError {
-            if Task.isCancelled { throw CancellationError() }
+            if Task.isCancelled || error.code == .cancelled {
+                throw CancellationError()
+            }
             throw WeatherServiceError.network(networkMessage(error))
         } catch is CancellationError {
             throw CancellationError()
@@ -53,7 +55,7 @@ enum WeatherService {
         }
     }
 
-    private static func networkMessage(_ error: URLError) -> String {
+    static func networkMessagePublic(_ error: URLError) -> String {
         switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
             return "当前没网，联网后下拉刷新。"
@@ -68,8 +70,6 @@ enum WeatherService {
              .serverCertificateHasUnknownRoot, .clientCertificateRejected,
              .clientCertificateRequired:
             return "接口的 HTTPS 证书有问题，请到设置里检查地址。"
-        case .cancelled:
-            return "请求已取消，下拉刷新再试。"
         default:
             return "网络请求失败，下拉刷新再试。"
         }
@@ -189,5 +189,60 @@ enum WeatherService {
             latitude: coordinate.latitude,
             longitude: coordinate.longitude
         )
+    }
+}
+
+enum ErrorText {
+    static func chinese(for error: Error) -> String? {
+        if error is CancellationError { return nil }
+        if let urlError = error as? URLError {
+            if urlError.code == .cancelled { return nil }
+            return WeatherService.networkMessagePublic(urlError)
+        }
+        if let serviceError = error as? WeatherServiceError {
+            return serviceError.errorDescription ?? "请求失败，下拉刷新再试。"
+        }
+        let raw = error.localizedDescription
+        if raw.contains("CancellationError") || raw.contains("cancelled")
+            || raw.contains("canceled") { return nil }
+        if raw.contains("timed out") || raw.contains("Timeout") {
+            return "请求超时，下拉刷新再试。"
+        }
+        if raw.contains("offline") || raw.contains("not connected")
+            || raw.contains("network connection was lost") {
+            return "当前没网，联网后下拉刷新。"
+        }
+        if raw.contains("401") || raw.contains("403") {
+            return "访问令牌可能不正确，请到设置里检查。"
+        }
+        if raw.contains("429") { return "请求太频繁，稍后再下拉刷新。" }
+        if raw.range(of: "5[0-9][0-9]", options: .regularExpression) != nil {
+            return "天气服务暂时异常，稍后再下拉刷新。"
+        }
+        if raw.range(of: "[\u4e00-\u9fff]", options: .regularExpression) != nil {
+            return raw
+        }
+        return "请求失败，下拉刷新再试。"
+    }
+
+    static func chineseSourceNote(_ text: String?) -> String? {
+        guard let text, !text.isEmpty else { return nil }
+        let lower = text.lowercased()
+        if lower.contains("timeout") || lower.contains("timed out") {
+            return "请求超时"
+        }
+        if lower.contains("http 5") || lower.contains("502")
+            || lower.contains("503") || lower.contains("504") {
+            return "服务暂时异常"
+        }
+        if lower.contains("http 4") || lower.contains("401")
+            || lower.contains("403") { return "接口拒绝访问" }
+        if lower.contains("cancel") { return "请求被取消" }
+        if lower.contains("upstream") { return "上游暂时无数据" }
+        if lower.contains("deadline") { return "本轮耗时较长已跳过" }
+        if text.range(of: "[\u4e00-\u9fff]", options: .regularExpression) != nil {
+            return text
+        }
+        return "暂时异常"
     }
 }

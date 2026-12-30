@@ -1,6 +1,5 @@
 import SwiftUI
 
-
 enum MetricKind: String, Identifiable, CaseIterable {
     case uv, wind, humidity, air, feels, rain, sun, pressure, visibility, dewPoint
     var id: String { rawValue }
@@ -34,7 +33,6 @@ enum MetricKind: String, Identifiable, CaseIterable {
     }
 
     static let defaultGrid: [MetricKind] = [.uv, .wind, .humidity, .air]
-
 
     func cardValue(response: WeatherResponse) -> (value: String, sub: String) {
         let extras = response.extras
@@ -78,7 +76,6 @@ enum MetricKind: String, Identifiable, CaseIterable {
         }
     }
 
-
     private static func pressureNote(_ p: Double?) -> String {
         guard let p else { return "" }
         if p < 1000 { return "偏低" }
@@ -97,7 +94,6 @@ enum MetricKind: String, Identifiable, CaseIterable {
         }
     }
 
-
     private static func sunCardValue(response: WeatherResponse) -> (value: String, sub: String) {
         let today = response.daily?.first
         let offset = response.utcOffsetSeconds
@@ -112,7 +108,6 @@ enum MetricKind: String, Identifiable, CaseIterable {
         if let sunset, now < sunset {
             return ("日落 \(sunsetText ?? "--")", "日出 \(sunriseText ?? "--")")
         }
-
         let tomorrow = response.daily?.dropFirst().first
         let tomorrowText = WeatherFormat.timeLabel(iso8601: tomorrow?.sunrise, utcOffsetSeconds: offset)
         return ("日出 \(tomorrowText ?? "--")", "明日 · 今天日落 \(sunsetText ?? "--")")
@@ -147,7 +142,6 @@ struct MetricDetailView: View {
         .presentationCornerRadius(28)
         .presentationDragIndicator(.visible)
     }
-
 
     @ViewBuilder
     private var chartContent: some View {
@@ -196,7 +190,6 @@ struct MetricDetailView: View {
                             times: times)
             statsRow(values: hours.compactMap { $0.pressure }, unit: " hPa")
         case .sun, .visibility, .dewPoint:
-
             Text("暂无逐小时曲线数据。")
                 .font(.subheadline).foregroundStyle(.secondary)
         }
@@ -215,7 +208,6 @@ struct MetricDetailView: View {
                 .font(.subheadline).foregroundStyle(.secondary)
         }
     }
-
 
     @ViewBuilder
     private var headline: some View {
@@ -305,7 +297,6 @@ struct MetricDetailView: View {
         default: return "很潮，注意防霉"
         }
     }
-
 
     @ViewBuilder
     private var extraSections: some View {
@@ -421,15 +412,112 @@ struct MetricDetailView: View {
                 }
             }
         }
+        if let sources = response.airQualitySources, sources.count > 1 {
+            Section("各源 AQI 对比") {
+                ForEach(sources) { item in
+                    HStack(spacing: 10) {
+                        Text(SourceLabel.displayName(item.source))
+                        Spacer()
+                        if let category = item.category {
+                            Text(category).font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(item.aqi.map { "\(Int($0.rounded()))" } ?? "--")
+                            .font(.headline.monospacedDigit())
+                            .foregroundStyle(WeatherStyle.aqiColor(item.aqi ?? 0))
+                    }
+                }
+            }
+        }
+        let dailyAqi = (response.daily ?? []).filter { $0.aqi != nil }
+        if !dailyAqi.isEmpty {
+            Section("逐日 AQI") {
+                ForEach(Array(dailyAqi.enumerated()), id: \.element.date) { index, day in
+                    HStack(spacing: 10) {
+                        Text(WeatherFormat.weekdayLabel(
+                            dateString: day.date, isToday: index == 0))
+                        Text(WeatherFormat.monthDayLabel(dateString: day.date))
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.primary.opacity(0.12))
+                                Capsule()
+                                    .fill(WeatherStyle.aqiColor(day.aqi ?? 0))
+                                    .frame(width: max(5, proxy.size.width
+                                        * min(max((day.aqi ?? 0) / 300, 0.03), 1)))
+                            }
+                        }
+                        .frame(width: 90, height: 6)
+                        Text(day.aqi.map { "\(Int($0.rounded()))" } ?? "--")
+                            .font(.headline.monospacedDigit())
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                }
+            }
+        }
+        Section("健康建议") {
+            Text(airAdviceText).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private var airAdviceText: String {
+        if let advice = response.airQuality?.advice, !advice.isEmpty {
+            return advice
+        }
+        switch response.airQuality?.aqi ?? 0 {
+        case ..<51: return "空气很好，适合户外活动，开窗通风。"
+        case ..<101: return "空气不错，敏感人群可正常活动。"
+        case ..<151: return "敏感人群减少长时间户外活动，外出可戴口罩。"
+        case ..<201: return "减少户外活动，敏感人群避免剧烈运动。"
+        case ..<301: return "尽量留在室内，必要外出戴好口罩。"
+        default: return "避免户外活动，关闭门窗，开启净化器。"
+        }
     }
 
     private func pollutantRow(item: Pollutant) -> some View {
-        HStack {
-            Text(item.name)
-            Spacer()
-            Text(pollutantValueText(item: item))
-                .monospacedDigit().foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(item.name)
+                Spacer()
+                Text(pollutantValueText(item: item))
+                    .monospacedDigit().foregroundStyle(.secondary)
+            }
+            if let value = item.value {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.12))
+                        Capsule().fill(pollutantColor(item: item, value: value))
+                            .frame(width: max(5, proxy.size.width
+                                * pollutantFraction(item: item, value: value)))
+                    }
+                }
+                .frame(height: 6)
+            }
         }
+        .padding(.vertical, 2)
+    }
+
+    private func pollutantScale(_ name: String) -> Double {
+        let key = name.uppercased()
+        if key.contains("PM2") { return 150 }
+        if key.contains("PM10") { return 250 }
+        if key.contains("O3") || key.contains("臭氧") { return 300 }
+        if key.contains("NO2") || key.contains("二氧化氮") { return 200 }
+        if key.contains("SO2") || key.contains("二氧化硫") { return 200 }
+        if key.contains("CO") || key.contains("一氧化碳") { return 10 }
+        return 150
+    }
+
+    private func pollutantFraction(item: Pollutant, value: Double) -> CGFloat {
+        CGFloat(min(max(value / pollutantScale(item.name), 0.03), 1))
+    }
+
+    private func pollutantColor(item: Pollutant, value: Double) -> Color {
+        let frac = value / pollutantScale(item.name)
+        if frac < 0.35 { return .green }
+        if frac < 0.7 { return Color(red: 0.85, green: 0.65, blue: 0) }
+        return .orange
     }
 
     private func pollutantValueText(item: Pollutant) -> String {
@@ -464,7 +552,6 @@ struct MetricDetailView: View {
         }
     }
 }
-
 
 struct MetricGridEditorView: View {
     @Binding var kinds: [MetricKind]
@@ -533,7 +620,6 @@ struct MetricGridEditorView: View {
     }
 }
 
-
 struct SeriesChartView: View {
     let values: [Double?]
     let fallback: [Double?]?
@@ -541,7 +627,6 @@ struct SeriesChartView: View {
     let unit: String
     let utcOffsetSeconds: Int?
     let times: [Int64]
-
 
     private var points: [(index: Int, value: Double)] {
         var result: [(index: Int, value: Double)] = []
