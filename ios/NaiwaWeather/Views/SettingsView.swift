@@ -130,40 +130,7 @@ struct SettingsView: View {
                     Text("调整首页卡片顺序和显隐。")
                 }
 
-                Section {
-                    NavigationLink {
-                        SourceStatusPageView(viewModel: viewModel)
-                    } label: {
-                        Label("数据源状态", systemImage: "antenna.radiowaves.left.and.right")
-                    }
-                    NavigationLink {
-                        if let response = viewModel.response {
-                            CurrentDetailView(response: response)
-                        } else {
-                            Text("暂无数据，回天气页下拉刷新一次。")
-                                .foregroundStyle(.secondary)
-                        }
-                    } label: {
-                        Label("投票与置信度", systemImage: "checkmark.seal")
-                    }
-                    NavigationLink {
-                        StationsPageView(viewModel: viewModel)
-                    } label: {
-                        Label("附近气象站", systemImage: "mappin.and.ellipse")
-                    }
-                    if let attributions = viewModel.response?.attributions,
-                       !attributions.isEmpty {
-                        ForEach(attributions, id: \.self) { line in
-                            Label(line, systemImage: "doc.text")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                } header: {
-                    Text("数据与来源")
-                } footer: {
-                    Text("各数据源本次参与情况、投票拆分与附近气象站都在这里。历史天气已移到天气页卡片。")
-                }
+                dataSection
 
                 Section {
                     NavigationLink {
@@ -200,6 +167,44 @@ struct SettingsView: View {
                         .disabled(!canSave || !isDirty)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var dataSection: some View {
+        Section {
+            NavigationLink {
+                SourceStatusPageView(viewModel: viewModel)
+            } label: {
+                Label("数据源状态", systemImage: "antenna.radiowaves.left.and.right")
+            }
+            NavigationLink {
+                if let response = viewModel.response {
+                    CurrentDetailView(response: response)
+                } else {
+                    Text("暂无数据，回天气页下拉刷新一次。")
+                        .foregroundStyle(.secondary)
+                }
+            } label: {
+                Label("投票与置信度", systemImage: "checkmark.seal")
+            }
+            NavigationLink {
+                StationsPageView(viewModel: viewModel)
+            } label: {
+                Label("附近气象站", systemImage: "mappin.and.ellipse")
+            }
+            if let attributions = viewModel.response?.attributions,
+               !attributions.isEmpty {
+                ForEach(attributions, id: \.self) { line in
+                    Label(line, systemImage: "doc.text")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("数据与来源")
+        } footer: {
+            Text("各数据源本次参与情况、投票拆分与附近气象站都在这里。历史天气已移到天气页卡片。")
         }
     }
 

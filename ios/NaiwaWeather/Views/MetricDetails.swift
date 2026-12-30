@@ -412,53 +412,63 @@ struct MetricDetailView: View {
                 }
             }
         }
-        if let sources = response.airQualitySources, sources.count > 1 {
-            Section("各源 AQI 对比") {
-                ForEach(sources) { item in
-                    HStack(spacing: 10) {
-                        Text(SourceLabel.displayName(item.source))
-                        Spacer()
-                        if let category = item.category {
-                            Text(category).font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text(item.aqi.map { "\(Int($0.rounded()))" } ?? "--")
-                            .font(.headline.monospacedDigit())
-                            .foregroundStyle(WeatherStyle.aqiColor(item.aqi ?? 0))
-                    }
-                }
-            }
-        }
-        let dailyAqi = (response.daily ?? []).filter { $0.aqi != nil }
-        if !dailyAqi.isEmpty {
-            Section("逐日 AQI") {
-                ForEach(Array(dailyAqi.enumerated()), id: \.element.date) { index, day in
-                    HStack(spacing: 10) {
-                        Text(WeatherFormat.weekdayLabel(
-                            dateString: day.date, isToday: index == 0))
-                        Text(WeatherFormat.monthDayLabel(dateString: day.date))
-                            .font(.footnote).foregroundStyle(.secondary)
-                        Spacer()
-                        GeometryReader { proxy in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.primary.opacity(0.12))
-                                Capsule()
-                                    .fill(WeatherStyle.aqiColor(day.aqi ?? 0))
-                                    .frame(width: max(5, proxy.size.width
-                                        * min(max((day.aqi ?? 0) / 300, 0.03), 1)))
-                            }
-                        }
-                        .frame(width: 90, height: 6)
-                        Text(day.aqi.map { "\(Int($0.rounded()))" } ?? "--")
-                            .font(.headline.monospacedDigit())
-                            .frame(width: 44, alignment: .trailing)
-                    }
-                }
-            }
-        }
+        airSourcesSection
+        airDailySection
         Section("健康建议") {
             Text(airAdviceText).font(.footnote).foregroundStyle(.secondary)
         }
+    }
+
+    @ViewBuilder
+    private var airSourcesSection: some View {
+    if let sources = response.airQualitySources, sources.count > 1 {
+        Section("各源 AQI 对比") {
+            ForEach(sources) { item in
+                HStack(spacing: 10) {
+                    Text(SourceLabel.displayName(item.source))
+                    Spacer()
+                    if let category = item.category {
+                        Text(category).font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(item.aqi.map { "\(Int($0.rounded()))" } ?? "--")
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(WeatherStyle.aqiColor(item.aqi ?? 0))
+                }
+            }
+        }
+    }
+    }
+
+    @ViewBuilder
+    private var airDailySection: some View {
+    let dailyAqi = (response.daily ?? []).filter { $0.aqi != nil }
+    if !dailyAqi.isEmpty {
+        Section("逐日 AQI") {
+            ForEach(Array(dailyAqi.enumerated()), id: \.element.date) { index, day in
+                HStack(spacing: 10) {
+                    Text(WeatherFormat.weekdayLabel(
+                        dateString: day.date, isToday: index == 0))
+                    Text(WeatherFormat.monthDayLabel(dateString: day.date))
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.primary.opacity(0.12))
+                            Capsule()
+                                .fill(WeatherStyle.aqiColor(day.aqi ?? 0))
+                                .frame(width: max(5, proxy.size.width
+                                    * min(max((day.aqi ?? 0) / 300, 0.03), 1)))
+                        }
+                    }
+                    .frame(width: 90, height: 6)
+                    Text(day.aqi.map { "\(Int($0.rounded()))" } ?? "--")
+                        .font(.headline.monospacedDigit())
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+        }
+    }
     }
 
     private var airAdviceText: String {
