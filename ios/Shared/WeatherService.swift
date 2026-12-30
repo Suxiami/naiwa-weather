@@ -219,7 +219,7 @@ enum ErrorText {
         if raw.range(of: "5[0-9][0-9]", options: .regularExpression) != nil {
             return "天气服务暂时异常，稍后再下拉刷新。"
         }
-        if raw.range(of: "[\u4e00-\u9fff]", options: .regularExpression) != nil {
+        if raw.range(of: "[\u{4e00}-\u{9fff}]", options: .regularExpression) != nil {
             return raw
         }
         return "请求失败，下拉刷新再试。"
@@ -240,7 +240,7 @@ enum ErrorText {
         if lower.contains("cancel") { return "请求被取消" }
         if lower.contains("upstream") { return "上游暂时无数据" }
         if lower.contains("deadline") { return "本轮耗时较长已跳过" }
-        if text.range(of: "[\u4e00-\u9fff]", options: .regularExpression) != nil {
+        if text.range(of: "[\u{4e00}-\u{9fff}]", options: .regularExpression) != nil {
             return text
         }
         return "暂时异常"
