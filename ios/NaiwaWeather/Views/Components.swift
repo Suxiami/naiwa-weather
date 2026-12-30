@@ -63,29 +63,29 @@ struct GlassCard<Content: View>: View {
         content
             .background {
                 if onHero {
-                    shape.fill(.ultraThinMaterial)
+                    shape.fill(Color.white.opacity(0.16))
+                        .overlay { shape.fill(Color.black.opacity(0.10)) }
                         .overlay {
                             shape.fill(
                                 LinearGradient(
-                                    colors: [Color.white.opacity(0.16),
-                                             Color.white.opacity(0.04)],
+                                    colors: [Color.white.opacity(0.14),
+                                             Color.white.opacity(0.02)],
                                     startPoint: .top, endPoint: .bottom))
                         }
                         .overlay {
                             shape.strokeBorder(
                                 LinearGradient(
-                                    colors: [Color.white.opacity(0.35),
-                                             Color.white.opacity(0.08)],
+                                    colors: [Color.white.opacity(0.32),
+                                             Color.white.opacity(0.07)],
                                     startPoint: .top, endPoint: .bottom),
                                 lineWidth: 0.7)
                         }
                 } else {
-                    shape.fill(.ultraThinMaterial)
-                        .overlay { shape.fill(WTheme.card.opacity(0.78)) }
+                    shape.fill(WTheme.card.opacity(0.94))
                         .overlay {
                             shape.fill(
                                 LinearGradient(
-                                    colors: [Color.white.opacity(0.06), Color.clear],
+                                    colors: [Color.white.opacity(0.05), Color.clear],
                                     startPoint: .top, endPoint: .center))
                         }
                         .overlay {
@@ -93,8 +93,8 @@ struct GlassCard<Content: View>: View {
                         }
                 }
             }
-            .shadow(color: Color.black.opacity(onHero ? 0.14 : 0.07),
-                    radius: onHero ? 14 : 10, y: 4)
+            .shadow(color: Color.black.opacity(onHero ? 0.10 : 0.05),
+                    radius: onHero ? 8 : 6, y: 2)
     }
 }
 
@@ -214,7 +214,6 @@ struct CardTitle: View {
     }
 }
 
-
 struct VoteDetailView: View {
     let voteDetail: [String: Int]?
     let votes: String?
@@ -280,15 +279,15 @@ struct VoteDetailView: View {
     }
 }
 
-
 struct SourceCurrentRow: View {
     let source: SourceCurrent
     var isNight: Bool = false
 
     static func observedText(_ epoch: Double) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f.string(from: Date(timeIntervalSince1970: epoch))
+        let offset = TimeZone.current.secondsFromGMT(
+            for: Date(timeIntervalSince1970: epoch))
+        let daySeconds = ((Int(epoch) + offset) % 86400 + 86400) % 86400
+        return String(format: "%02d:%02d", daySeconds / 3600, (daySeconds % 3600) / 60)
     }
 
     var body: some View {
@@ -298,8 +297,6 @@ struct SourceCurrentRow: View {
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-
-
                 if let observedAt = source.observedAt {
                     Text("\(Self.observedText(observedAt)) 观测")
                         .font(.caption2)
@@ -313,15 +310,11 @@ struct SourceCurrentRow: View {
                 }
             }
             .frame(width: 102, alignment: .leading)
-
-
             Image(systemName: WeatherStyle.symbolName(condition: source.condition, isNight: isNight))
                 .font(.system(size: 20))
                 .foregroundStyle(WeatherStyle.symbolColor(condition: source.condition, isNight: isNight))
                 .frame(width: 30, height: 28)
                 .layoutPriority(1)
-
-
             Text(source.condition ?? "--")
                 .font(.subheadline)
                 .lineLimit(1)
@@ -346,7 +339,6 @@ struct SourceCurrentRow: View {
         .padding(.vertical, 4)
     }
 }
-
 
 struct SourceDailyRow: View {
     let source: SourceDaily

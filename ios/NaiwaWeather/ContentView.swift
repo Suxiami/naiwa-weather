@@ -14,27 +14,20 @@ struct ContentView: View {
     @State private var selectedMetric: MetricKind?
     @State private var showCurrentDetail = false
     @State private var selectedSource: SourceStatus?
-
     @State private var metricKinds: [MetricKind] = Self.loadMetricKinds()
     @State private var showMetricEditor = false
-
     @State private var showSourceInfo = false
 
     private static func loadMetricKinds() -> [MetricKind] {
         let raws = SharedStore.metricGridKindRaws ?? []
         let kinds = raws.compactMap { MetricKind(rawValue: $0) }
-
         guard kinds.count == 4, Set(kinds).count == 4 else {
             return MetricKind.defaultGrid
         }
         return kinds
     }
-
-
     @State private var forecastLink: ForecastLink
-
     @State private var scrollActivity: ScrollActivity
-
     @State private var settingsVersion = 0
 
     init() {
@@ -128,7 +121,6 @@ struct ContentView: View {
         viewModel.response?.daily?.firstIndex { $0.date == day.date } ?? 0
     }
 
-
     private func trimmed(_ text: String?) -> String? {
         guard let text else { return nil }
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -136,7 +128,6 @@ struct ContentView: View {
     }
 
     private var mainContent: some View {
-
         let _ = settingsVersion
         return NavigationStack {
             ZStack(alignment: .top) {
@@ -167,7 +158,6 @@ struct ContentView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
     }
-
 
     private var backgroundPhase: WeatherBackgroundView.Phase {
         let now = Date()
@@ -248,8 +238,7 @@ struct ContentView: View {
                 .frame(width: 36, height: 36)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
-                .background(Color.black.opacity(0.22), in: Circle())
-                .background(.ultraThinMaterial, in: Circle())
+                .background(Color.black.opacity(0.30), in: Circle())
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
             }
             .buttonStyle(PressableStyle())
@@ -266,8 +255,7 @@ struct ContentView: View {
                     .frame(width: 36, height: 36)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
-                    .background(Color.black.opacity(0.22), in: Circle())
-                .background(.ultraThinMaterial, in: Circle())
+                    .background(Color.black.opacity(0.30), in: Circle())
                     .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
             }
             .buttonStyle(PressableStyle())
@@ -313,14 +301,7 @@ struct ContentView: View {
                 topLeadingRadius: 28, bottomLeadingRadius: 0,
                 bottomTrailingRadius: 0, topTrailingRadius: 28,
                 style: .continuous)
-            .fill(.ultraThinMaterial)
-            .overlay {
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 28, bottomLeadingRadius: 0,
-                    bottomTrailingRadius: 0, topTrailingRadius: 28,
-                    style: .continuous)
-                .fill(WTheme.page.opacity(0.62))
-            }
+            .fill(WTheme.page.opacity(0.90))
             .overlay(alignment: .top) {
                 UnevenRoundedRectangle(
                     topLeadingRadius: 28, bottomLeadingRadius: 0,
@@ -622,7 +603,7 @@ struct ContentView: View {
                 .padding(.top, 18)
         }
         .foregroundStyle(Color.white)
-        .shadow(color: Color.black.opacity(0.18), radius: 18, y: 6)
+        .shadow(color: Color.black.opacity(0.16), radius: 8, y: 3)
         .lineLimit(1)
         .minimumScaleFactor(0.65)
         .accessibilityLabel("当前温度 \(WeatherFormat.temp(temp))")
@@ -746,7 +727,6 @@ struct ContentView: View {
         }
     }
 
-
     private static func precipIcon(_ text: String) -> String {
         if text.contains("雪") { return "cloud.snow" }
         if text.contains("无雨") || text.contains("无降水") || text.contains("没雨") {
@@ -864,7 +844,6 @@ struct ContentView: View {
         case .rain:
             return (clamp((response.hourly?.first?.rainProb ?? 0) / 100), .blue)
         case .sun:
-
             if let today = response.daily?.first,
                let sunrise = WeatherFormat.parseISO8601(today.sunrise),
                let sunset = WeatherFormat.parseISO8601(today.sunset),
@@ -881,7 +860,6 @@ struct ContentView: View {
             return (clamp(((extras?.dewPoint ?? 0) + 10) / 40), .blue)
         }
     }
-
 
     private func replaceMetric(slot: Int, with kind: MetricKind) {
         Haptics.tap()
@@ -905,8 +883,6 @@ struct ContentView: View {
     }
 
     private func metricGrid(response: WeatherResponse) -> some View {
-
-
         struct Cell: Identifiable {
             var id: String { title }
             let title: String
@@ -1031,8 +1007,6 @@ struct ContentView: View {
                         .foregroundStyle(Color.primary.opacity(0.8))
                 } else {
                     ForEach(statuses) { status in
-
-
                         let note = trimmed(status.error)
                         Button {
                             Haptics.tap()
@@ -1047,7 +1021,6 @@ struct ContentView: View {
                                     .foregroundStyle(Color.primary)
                                     .layoutPriority(1)
                                 Spacer(minLength: 12)
-
                                 Text(status.ok ? (note ?? "正常") : (note ?? "异常"))
                                     .font(.footnote)
                                     .foregroundStyle(Color.primary.opacity(status.ok && note != nil ? 0.9 : 0.75))
@@ -1139,7 +1112,6 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if hourly.count >= 2 {
-
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     CardTitle(text: "空气质量", systemImage: "aqi.medium")

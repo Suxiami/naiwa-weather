@@ -2,7 +2,6 @@ import Foundation
 import SwiftUI
 import UIKit
 
-
 struct WeatherBackgroundView: View {
     enum Phase: Equatable {
         case day
@@ -14,7 +13,6 @@ struct WeatherBackgroundView: View {
     let phase: Phase
     var temperature: Double? = nil
     var animated: Bool = true
-
     var paused: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -25,23 +23,10 @@ struct WeatherBackgroundView: View {
     }
 
     private var motionEnabled: Bool {
-
         animated && !reduceMotion
             && !ProcessInfo.processInfo.isLowPowerModeEnabled
             && ProcessInfo.processInfo.thermalState != .serious
             && ProcessInfo.processInfo.thermalState != .critical
-    }
-
-    private var isFrozen: Bool {
-        paused || scenePhase != .active
-    }
-
-
-    private var frameInterval: Double {
-        switch category {
-        case .rain, .thunder, .snow: return 1 / 30
-        default: return 1 / 15
-        }
     }
 
     var body: some View {
@@ -53,28 +38,25 @@ struct WeatherBackgroundView: View {
                                size: geo.size,
                                includeClouds: !motionEnabled)
                     .equatable()
-                if motionEnabled {
-                    TimelineView(.animation(minimumInterval: frameInterval,
-                                            paused: isFrozen)) { timeline in
-                        Canvas { context, size in
-                            let t = timeline.date.timeIntervalSinceReferenceDate
-                                .truncatingRemainder(dividingBy: 100_000)
-                            DynamicSky.draw(context: &context, size: size, t: t,
-                                            category: category, phase: phase,
-                                            condition: condition)
-                        }
-                    }
+                    .id("sky-\(condition ?? "")-\(phase)")
+                    .transition(.opacity)
+                if motionEnabled, scenePhase == .active {
+                    DynamicSkyLayer(category: category, phase: phase,
+                                    condition: condition, size: geo.size)
+                        .id("dyn-\(category)-\(phase)")
+                        .transition(.opacity)
                 }
             }
+            .animation(.easeInOut(duration: 0.9), value: category)
+            .animation(.easeInOut(duration: 0.9), value: phase)
         }
         .allowsHitTesting(false)
         .ignoresSafeArea()
     }
 }
 
-
 struct WeatherBackgroundLayer: View {
-    @ObservedObject var activity: ScrollActivity
+    let activity: ScrollActivity
     let condition: String?
     let phase: WeatherBackgroundView.Phase
     var temperature: Double? = nil
@@ -84,8 +66,7 @@ struct WeatherBackgroundLayer: View {
         WeatherBackgroundView(condition: condition,
                               phase: phase,
                               temperature: temperature,
-                              animated: animated,
-                              paused: activity.isScrolling)
+                              animated: animated)
     }
 }
 
@@ -125,7 +106,6 @@ private enum SkyPainter {
         Color(red: r / 255, green: g / 255, blue: b / 255)
     }
 
-
     static func rand(_ seed: Int, _ salt: Double) -> Double {
         let x = sin(Double(seed) * 127.1 + salt * 311.7) * 43758.5453
         return x - floor(x)
@@ -135,7 +115,6 @@ private enum SkyPainter {
         let r = value.truncatingRemainder(dividingBy: modulus)
         return r >= 0 ? r : r + modulus
     }
-
 
     static func skyStops(category: WeatherStyle.Category,
                          phase: WeatherBackgroundView.Phase) -> [Color] {
@@ -190,7 +169,6 @@ private enum SkyPainter {
                                   startPoint: CGPoint(x: size.width / 2, y: 0),
                                   endPoint: CGPoint(x: size.width / 2, y: size.height)))
 
-
         context.fill(
             Path(CGRect(x: 0, y: size.height * 0.62,
                         width: size.width, height: size.height * 0.38)),
@@ -220,12 +198,11 @@ private enum SkyPainter {
         drawCelestial(context: &context, size: size, category: category, phase: phase)
 
         if includeClouds {
-            DynamicSky.drawClouds(context: &context, size: size, t: 40,
-                                  category: category, phase: phase)
+            DynamicSkyLayer.drawStaticClouds(context: &context, size: size,
+                                             category: category, phase: phase)
         }
 
         drawVignetteAndGrain(context: &context, size: size, phase: phase)
-
 
         context.fill(
             Path(CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.14)),
@@ -281,7 +258,6 @@ private enum SkyPainter {
         }
     }
 
-
     static func drawStars(context: inout GraphicsContext, size: CGSize,
                           count: Int, alphaScale: Double) {
         for i in 0..<count {
@@ -328,7 +304,6 @@ private enum SkyPainter {
         }
     }
 
-
     static func drawSun(context: inout GraphicsContext, size: CGSize,
                         center: CGPoint, radius: CGFloat, strength: Double) {
         softCircle(context: &context, center: center, radius: radius * 6.5,
@@ -345,7 +320,6 @@ private enum SkyPainter {
                                   rgb(255, 214, 120)]),
                 center: center, startRadius: 0, endRadius: radius))
     }
-
 
     static func drawMoon(context: inout GraphicsContext, size: CGSize, strength: Double) {
         let center = CGPoint(x: size.width * 0.84, y: size.height * 0.10)
@@ -402,47 +376,137 @@ private enum SkyPainter {
 }
 
 
-private enum DynamicSky {
-    static func draw(context: inout GraphicsContext, size: CGSize, t: Double,
-                     category: WeatherStyle.Category,
-                     phase: WeatherBackgroundView.Phase,
-                     condition: String?) {
-        if phase == .night, category == .clear {
-            drawTwinkle(context: &context, size: size, t: t)
-        }
-        drawClouds(context: &context, size: size, t: t, category: category, phase: phase)
-        switch category {
-        case .rain, .thunder:
-            drawRain(context: &context, size: size, t: t, condition: condition)
-            if category == .thunder {
-                drawLightning(context: &context, size: size, t: t)
+private struct DynamicSkyLayer: View {
+    let category: WeatherStyle.Category
+    let phase: WeatherBackgroundView.Phase
+    let condition: String?
+    let size: CGSize
+
+    var body: some View {
+        ZStack {
+            if phase == .night, category == .clear {
+                TwinkleLayer(size: size)
             }
-        case .snow:
-            drawSnow(context: &context, size: size, t: t)
-        case .fog:
-            drawFog(context: &context, size: size, t: t, phase: phase)
-        default:
-            break
+            if phase == .day || phase == .twilight {
+                SunGlowLayer(category: category, phase: phase, size: size)
+            }
+            CloudDriftLayer(category: category, phase: phase, size: size)
+            switch category {
+            case .rain, .thunder:
+                RainLayer(heavy: condition?.contains("大") == true
+                          || condition?.contains("暴") == true,
+                          size: size)
+                if category == .thunder { LightningLayer() }
+            case .snow:
+                SnowLayer(size: size)
+            case .fog:
+                FogLayer(phase: phase, size: size)
+            default:
+                EmptyView()
+            }
         }
+        .frame(width: size.width, height: size.height)
+        .clipped()
     }
 
-
-    private static func drawTwinkle(context: inout GraphicsContext, size: CGSize, t: Double) {
-        for i in stride(from: 0, to: 90, by: 3) {
-            let x = SkyPainter.rand(i, 2) * Double(size.width)
-            let y = pow(SkyPainter.rand(i, 3), 1.4) * Double(size.height) * 0.72
-            let twinkle = 0.5 + 0.5 * sin(t * (0.6 + SkyPainter.rand(i, 6) * 1.2)
-                                          + Double(i) * 1.7)
-            let r = 0.5 + SkyPainter.rand(i, 4) * 0.9
-            context.fill(
-                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                with: .color(Color.white.opacity(0.35 * twinkle)))
+    static func drawStaticClouds(context: inout GraphicsContext, size: CGSize,
+                                 category: WeatherStyle.Category,
+                                 phase: WeatherBackgroundView.Phase) {
+        let sprite = CloudSprite.image(tint: CloudDriftLayer.tint(category: category, phase: phase))
+        for spec in CloudDriftLayer.specs(category: category, phase: phase) {
+            let x = SkyPainter.rand(spec.seed, 2) * Double(size.width)
+            let y = Double(size.height) * spec.y
+            let h = spec.width * 0.42
+            var ctx = context
+            ctx.opacity = spec.alpha
+            ctx.draw(sprite, in: CGRect(x: x - spec.width / 2, y: y - h / 2,
+                                        width: spec.width, height: h))
         }
     }
+}
 
+private struct SpriteMotionView: UIViewRepresentable {
+    let uiImage: UIImage
+    let frame: CGRect
+    let translation: CGPoint
+    let duration: Double
+    var phase: Double = 0
+    var autoreverses: Bool = false
+    var easeInOut: Bool = false
+    var opacity: Float = 1
+    var breatheDuration: Double = 0
+    var swayAmplitude: CGFloat = 0
 
-    static func cloudTint(category: WeatherStyle.Category,
-                          phase: WeatherBackgroundView.Phase) -> UIColor {
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView()
+        container.isUserInteractionEnabled = false
+        container.backgroundColor = .clear
+        let view = UIImageView(image: uiImage)
+        view.contentMode = .scaleToFill
+        view.frame = frame
+        view.alpha = CGFloat(opacity)
+        view.isUserInteractionEnabled = false
+        container.addSubview(view)
+        let layer = view.layer
+
+        let move = CABasicAnimation(keyPath: "transform.translation")
+        move.fromValue = NSValue(cgPoint: .zero)
+        move.toValue = NSValue(cgPoint: translation)
+        move.duration = duration
+        move.repeatCount = .infinity
+        move.autoreverses = autoreverses
+        move.timingFunction = CAMediaTimingFunction(
+            name: easeInOut ? .easeInEaseOut : .linear)
+        move.timeOffset = phase * duration * (autoreverses ? 2 : 1)
+        move.beginTime = CACurrentMediaTime()
+        layer.add(move, forKey: "move")
+
+        if breatheDuration > 0 {
+            let breathe = CABasicAnimation(keyPath: "transform.scale")
+            breathe.fromValue = 0.985
+            breathe.toValue = 1.045
+            breathe.duration = breatheDuration
+            breathe.repeatCount = .infinity
+            breathe.autoreverses = true
+            breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            breathe.timeOffset = phase * breatheDuration * 2
+            breathe.beginTime = CACurrentMediaTime()
+            layer.add(breathe, forKey: "breathe")
+        }
+        if swayAmplitude > 0 {
+            let sway = CABasicAnimation(keyPath: "transform.translation.x")
+            sway.fromValue = -swayAmplitude
+            sway.toValue = swayAmplitude
+            sway.duration = 3.4
+            sway.repeatCount = .infinity
+            sway.autoreverses = true
+            sway.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            sway.timeOffset = phase * 6.8
+            sway.beginTime = CACurrentMediaTime()
+            layer.add(sway, forKey: "sway")
+        }
+        return container
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+    }
+}
+
+private struct CloudDriftLayer: View {
+    let category: WeatherStyle.Category
+    let phase: WeatherBackgroundView.Phase
+    let size: CGSize
+
+    struct Spec {
+        let seed: Int
+        let width: Double
+        let y: Double
+        let alpha: Double
+        let speed: Double
+    }
+
+    static func tint(category: WeatherStyle.Category,
+                     phase: WeatherBackgroundView.Phase) -> UIColor {
         switch phase {
         case .day:
             return category == .rain || category == .thunder
@@ -455,159 +519,326 @@ private enum DynamicSky {
         }
     }
 
-    static func drawClouds(context: inout GraphicsContext, size: CGSize, t: Double,
-                           category: WeatherStyle.Category,
-                           phase: WeatherBackgroundView.Phase) {
-        let sprite = CloudSprite.image(tint: cloudTint(category: category, phase: phase))
+    static func specs(category: WeatherStyle.Category,
+                      phase: WeatherBackgroundView.Phase) -> [Spec] {
+        func layer(seed: Int, count: Int, y: ClosedRange<Double>,
+                   w: ClosedRange<Double>, speed: Double, alpha: Double) -> [Spec] {
+            (0..<count).map { i in
+                let id = seed + i
+                return Spec(
+                    seed: id,
+                    width: w.lowerBound + SkyPainter.rand(id, 4) * (w.upperBound - w.lowerBound),
+                    y: y.lowerBound + SkyPainter.rand(id, 3) * (y.upperBound - y.lowerBound),
+                    alpha: alpha * (0.7 + SkyPainter.rand(id, 5) * 0.5),
+                    speed: speed * (0.7 + SkyPainter.rand(id, 1) * 0.7))
+            }
+        }
         switch category {
         case .clear, .unknown:
-            cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 100,
-                       count: 3, yRange: 0.04...0.28,
-                       widthRange: 240...400, speed: 4,
-                       alpha: phase == .night ? 0.08 : 0.16)
+            return layer(seed: 100, count: 3, y: 0.04...0.28, w: 240...400,
+                         speed: 4, alpha: phase == .night ? 0.08 : 0.16)
         case .partly:
-            cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 200,
-                       count: 4, yRange: 0.03...0.32,
-                       widthRange: 220...360, speed: 5,
-                       alpha: phase == .night ? 0.22 : 0.30)
-            cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 300,
-                       count: 3, yRange: 0.12...0.46,
-                       widthRange: 340...560, speed: 10,
-                       alpha: phase == .night ? 0.18 : 0.24)
+            return layer(seed: 200, count: 4, y: 0.03...0.32, w: 220...360,
+                         speed: 5, alpha: phase == .night ? 0.22 : 0.30)
+                + layer(seed: 300, count: 3, y: 0.12...0.46, w: 340...560,
+                        speed: 10, alpha: phase == .night ? 0.18 : 0.24)
         case .overcast, .fog:
-            cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 400,
-                       count: 6, yRange: -0.02...0.38,
-                       widthRange: 320...580, speed: 6,
-                       alpha: phase == .night ? 0.20 : 0.38)
-            cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 500,
-                       count: 4, yRange: 0.18...0.56,
-                       widthRange: 420...680, speed: 11,
-                       alpha: phase == .night ? 0.14 : 0.28)
+            return layer(seed: 400, count: 6, y: -0.02...0.38, w: 320...580,
+                         speed: 6, alpha: phase == .night ? 0.20 : 0.38)
+                + layer(seed: 500, count: 4, y: 0.18...0.56, w: 420...680,
+                        speed: 11, alpha: phase == .night ? 0.14 : 0.28)
         case .rain, .thunder, .snow:
-            cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 600,
-                       count: 7, yRange: -0.06...0.20,
-                       widthRange: 360...640, speed: 8,
-                       alpha: phase == .night ? 0.28 : 0.46)
-            cloudLayer(context: &context, size: size, t: t, sprite: sprite, seed: 700,
-                       count: 3, yRange: 0.22...0.50,
-                       widthRange: 340...560, speed: 13,
-                       alpha: phase == .night ? 0.12 : 0.22)
+            return layer(seed: 600, count: 7, y: -0.06...0.20, w: 360...640,
+                         speed: 8, alpha: phase == .night ? 0.28 : 0.46)
+                + layer(seed: 700, count: 3, y: 0.22...0.50, w: 340...560,
+                        speed: 13, alpha: phase == .night ? 0.12 : 0.22)
         }
     }
 
-    private static func cloudLayer(context: inout GraphicsContext, size: CGSize, t: Double,
-                                   sprite: Image, seed: Int, count: Int,
-                                   yRange: ClosedRange<Double>,
-                                   widthRange: ClosedRange<Double>,
-                                   speed: Double, alpha: Double) {
-        for i in 0..<count {
-            let id = seed + i
-            let w = widthRange.lowerBound
-                + SkyPainter.rand(id, 4) * (widthRange.upperBound - widthRange.lowerBound)
-            let travel = Double(size.width) + w * 1.4
-            let x = SkyPainter.wrap(
-                SkyPainter.rand(id, 2) * travel + t * speed * (0.7 + SkyPainter.rand(id, 1) * 0.7),
-                travel) - w * 0.7
-            let y = Double(size.height)
-                * (yRange.lowerBound
-                   + SkyPainter.rand(id, 3) * (yRange.upperBound - yRange.lowerBound))
-            let h = w * 0.42
-            var ctx = context
-            ctx.opacity = alpha * (0.7 + SkyPainter.rand(id, 5) * 0.5)
-            ctx.draw(sprite, in: CGRect(x: x - w / 2, y: y - h / 2, width: w, height: h))
+    var body: some View {
+        let uiImage = CloudSprite.uiImage(tint: Self.tint(category: category, phase: phase))
+        ZStack(alignment: .topLeading) {
+            ForEach(Self.specs(category: category, phase: phase), id: \.seed) { spec in
+                let w = CGFloat(spec.width)
+                let h = w * 0.42
+                let travel = size.width + w * 1.6
+                SpriteMotionView(
+                    uiImage: uiImage,
+                    frame: CGRect(x: -w * 0.8,
+                                  y: CGFloat(spec.y) * size.height - h / 2,
+                                  width: w, height: h),
+                    translation: CGPoint(x: travel, y: 0),
+                    duration: Double(travel) / max(spec.speed, 1),
+                    phase: SkyPainter.rand(spec.seed, 2),
+                    opacity: Float(spec.alpha),
+                    breatheDuration: 7 + SkyPainter.rand(spec.seed, 8) * 6)
+                .frame(width: size.width, height: size.height)
+            }
         }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
+}
 
+private struct ParticleTileLayer: View {
+    let tileImage: UIImage
+    let tile: CGSize
+    let driftX: CGFloat
+    let duration: Double
+    let size: CGSize
+    let sway: Bool
+    var opacity: Double = 1
 
-    private static func drawRain(context: inout GraphicsContext, size: CGSize, t: Double,
-                                 condition: String?) {
-        let heavy = condition?.contains("大") == true
-            || condition?.contains("暴") == true
-        let count = heavy ? 180 : 130
-        for i in 0..<count {
-            let layer = i % 3
-            let speed = 620 + Double(layer) * 220 + SkyPainter.rand(i, 1) * 260
-            let x0 = SkyPainter.rand(i, 2) * Double(size.width + 160) - 80
-            let y = SkyPainter.wrap(
-                SkyPainter.rand(i, 3) * Double(size.height) + t * speed,
-                Double(size.height) + 60) - 30
-            let len = 11 + Double(layer) * 7 + SkyPainter.rand(i, 4) * 11
-            var drop = Path()
-            drop.move(to: CGPoint(x: x0, y: y))
-            drop.addLine(to: CGPoint(x: x0 - len * 0.14, y: y + len))
-            let alpha = 0.10 + Double(layer) * 0.09 + SkyPainter.rand(i, 5) * 0.14
-            context.stroke(drop,
-                           with: .color(SkyPainter.rgb(208, 230, 255).opacity(alpha)),
-                           style: StrokeStyle(lineWidth: 0.7 + Double(layer) * 0.4,
-                                              lineCap: .round))
-        }
+    var body: some View {
+        SpriteMotionView(
+            uiImage: ParticleSprite.tiled(tileImage, tile: tile, screen: size),
+            frame: CGRect(x: -tile.width, y: -tile.height,
+                          width: size.width + tile.width * 2,
+                          height: size.height + tile.height * 2),
+            translation: CGPoint(x: driftX, y: tile.height),
+            duration: duration,
+            opacity: Float(opacity),
+            swayAmplitude: sway ? 14 : 0)
+        .frame(width: size.width, height: size.height)
     }
+}
 
+private struct RainLayer: View {
+    let heavy: Bool
+    let size: CGSize
 
-    private static func drawLightning(context: inout GraphicsContext, size: CGSize, t: Double) {
-        let cycle = 7.3
-        let phase = t.truncatingRemainder(dividingBy: cycle)
-        guard phase < 0.30 else { return }
-        let strength: Double
-        switch phase {
-        case ..<0.07: strength = 1
-        case ..<0.13: strength = 0.25
-        case ..<0.21: strength = 0.85
-        default: strength = max(0, 1 - (phase - 0.21) / 0.09)
-        }
-        context.fill(Path(CGRect(origin: .zero, size: size)),
-                     with: .color(Color.white.opacity(0.13 * strength)))
-    }
-
-
-    private static func drawSnow(context: inout GraphicsContext, size: CGSize, t: Double) {
-        for i in 0..<120 {
-            let layer = i % 3
-            let speed = 24 + Double(layer) * 22 + SkyPainter.rand(i, 1) * 32
-            let sway = sin(t * (0.5 + SkyPainter.rand(i, 6) * 0.8) + Double(i) * 1.3)
-                * (10 + Double(layer) * 9)
-            let x = SkyPainter.rand(i, 2) * Double(size.width) + sway
-            let y = SkyPainter.wrap(
-                SkyPainter.rand(i, 3) * Double(size.height) + t * speed,
-                Double(size.height) + 30) - 15
-            let r = 1.0 + Double(layer) * 1.1 + SkyPainter.rand(i, 4) * 1.4
-            let alpha = 0.30 + Double(layer) * 0.20 + SkyPainter.rand(i, 5) * 0.26
-            context.fill(
-                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                with: .color(Color.white.opacity(alpha)))
-        }
-    }
-
-
-    private static func drawFog(context: inout GraphicsContext, size: CGSize, t: Double,
-                                phase: WeatherBackgroundView.Phase) {
-        let tint = phase == .night
-            ? UIColor(red: 0.75, green: 0.80, blue: 0.90, alpha: 1)
-            : UIColor.white
-        let sprite = CloudSprite.image(tint: tint)
-        for i in 0..<7 {
-            let direction: Double = i % 2 == 0 ? 1 : -1
-            let w = 520 + SkyPainter.rand(i, 51) * 420
-            let h = 90 + SkyPainter.rand(i, 52) * 70
-            let travel = Double(size.width) + w
-            let moved = SkyPainter.rand(i, 53) * travel
-                + direction * t * (6 + SkyPainter.rand(i, 54) * 9)
-            let x = SkyPainter.wrap(moved, travel) - w / 2
-            let y = Double(size.height) * (0.16 + Double(i) * 0.11)
-                + sin(t * 0.12 + Double(i) * 1.8) * 8
-            var ctx = context
-            ctx.opacity = 0.10 + SkyPainter.rand(i, 55) * 0.08
-            ctx.draw(sprite, in: CGRect(x: x - w / 2, y: y - h / 2, width: w, height: h))
+    var body: some View {
+        ZStack {
+            ParticleTileLayer(tileImage: ParticleSprite.rain(heavy: heavy, near: false),
+                              tile: CGSize(width: 260, height: 520),
+                              driftX: -73, duration: heavy ? 0.62 : 0.78,
+                              size: size, sway: false, opacity: 0.55)
+            ParticleTileLayer(tileImage: ParticleSprite.rain(heavy: heavy, near: true),
+                              tile: CGSize(width: 300, height: 600),
+                              driftX: -84, duration: heavy ? 0.45 : 0.56,
+                              size: size, sway: false)
         }
     }
 }
 
+private struct SnowLayer: View {
+    let size: CGSize
 
-private enum CloudSprite {
-    private static var cache: [String: Image] = [:]
+    var body: some View {
+        ZStack {
+            ParticleTileLayer(tileImage: ParticleSprite.snow(near: false),
+                              tile: CGSize(width: 320, height: 640),
+                              driftX: 0, duration: 16,
+                              size: size, sway: true, opacity: 0.7)
+            ParticleTileLayer(tileImage: ParticleSprite.snow(near: true),
+                              tile: CGSize(width: 360, height: 720),
+                              driftX: 0, duration: 10,
+                              size: size, sway: true)
+        }
+    }
+}
+
+private struct FogLayer: View {
+    let phase: WeatherBackgroundView.Phase
+    let size: CGSize
+
+    var body: some View {
+        let tint = phase == .night
+            ? UIColor(red: 0.75, green: 0.80, blue: 0.90, alpha: 1)
+            : UIColor.white
+        let uiImage = CloudSprite.uiImage(tint: tint)
+        ZStack(alignment: .topLeading) {
+            ForEach(0..<7, id: \.self) { i in
+                let w = CGFloat(520 + SkyPainter.rand(i, 51) * 420)
+                let h = CGFloat(90 + SkyPainter.rand(i, 52) * 70)
+                let direction: CGFloat = i % 2 == 0 ? 1 : -1
+                SpriteMotionView(
+                    uiImage: uiImage,
+                    frame: CGRect(
+                        x: CGFloat(SkyPainter.rand(i, 53)) * size.width - w / 2,
+                        y: size.height * (0.16 + CGFloat(i) * 0.11) - h / 2,
+                        width: w, height: h),
+                    translation: CGPoint(x: direction * 180, y: 0),
+                    duration: 16 + SkyPainter.rand(i, 54) * 14,
+                    phase: SkyPainter.rand(i, 56),
+                    autoreverses: true,
+                    easeInOut: true,
+                    opacity: Float(0.10 + SkyPainter.rand(i, 55) * 0.08))
+                .frame(width: size.width, height: size.height)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+}
+
+private struct TwinkleLayer: View {
+    let size: CGSize
+    @State private var on = false
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(stride(from: 0, to: 90, by: 3)), id: \.self) { i in
+                let r = 0.5 + SkyPainter.rand(i, 4) * 0.9
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: r * 2, height: r * 2)
+                    .opacity(on ? 0.15 + SkyPainter.rand(i, 9) * 0.4 : 0.05)
+                    .offset(x: CGFloat(SkyPainter.rand(i, 2)) * size.width,
+                            y: CGFloat(pow(SkyPainter.rand(i, 3), 1.4)) * size.height * 0.72)
+                    .animation(.easeInOut(duration: 1.4 + SkyPainter.rand(i, 6) * 2.2)
+                        .repeatForever(autoreverses: true)
+                        .delay(SkyPainter.rand(i, 10) * 2), value: on)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .onAppear { on = true }
+    }
+}
+
+private struct SunGlowLayer: View {
+    let category: WeatherStyle.Category
+    let phase: WeatherBackgroundView.Phase
+    let size: CGSize
+    @State private var breathe = false
+
+    var body: some View {
+        let heavy = category == .rain || category == .thunder
+        if !heavy {
+            let center = phase == .twilight
+                ? CGPoint(x: size.width * 0.80, y: size.height * 0.32)
+                : CGPoint(x: size.width * 0.82, y: size.height * 0.15)
+            let radius = size.width * 0.55
+            Circle()
+                .fill(RadialGradient(
+                    colors: [Color(red: 1, green: 0.85, blue: 0.55)
+                                .opacity(phase == .twilight ? 0.30 : 0.22),
+                             Color.clear],
+                    center: .center, startRadius: 0, endRadius: radius))
+                .frame(width: radius * 2, height: radius * 2)
+                .scaleEffect(breathe ? 1.10 : 0.94)
+                .opacity(breathe ? 1 : 0.75)
+                .position(center)
+                .animation(.easeInOut(duration: 6.5).repeatForever(autoreverses: true),
+                           value: breathe)
+                .onAppear { breathe = true }
+        }
+    }
+}
+
+private struct LightningLayer: View {
+    @State private var flash = false
+
+    var body: some View {
+        Color.white
+            .opacity(flash ? 0.10 : 0)
+            .animation(.easeInOut(duration: 0.09)
+                .repeatForever(autoreverses: true)
+                .delay(3.4), value: flash)
+            .onAppear { flash = true }
+    }
+}
+
+private enum ParticleSprite {
+    private static var cache: [String: UIImage] = [:]
     private static let lock = NSLock()
 
-    static func image(tint: UIColor) -> Image {
+    static func rain(heavy: Bool, near: Bool) -> UIImage {
+        cached("rain-\(heavy)-\(near)") {
+            let tile = near ? CGSize(width: 300, height: 600)
+                            : CGSize(width: 260, height: 520)
+            let count = heavy ? (near ? 70 : 90) : (near ? 48 : 64)
+            return render(tile) { cg in
+                cg.setLineCap(.round)
+                for i in 0..<count {
+                    let seed = near ? 900 + i : 800 + i
+                    let x = SkyPainter.rand(seed, 2) * Double(tile.width)
+                    let y = SkyPainter.rand(seed, 3) * Double(tile.height)
+                    let len = (near ? 26 : 15) + SkyPainter.rand(seed, 4) * (near ? 22 : 14)
+                    let alpha = (near ? 0.28 : 0.16) + SkyPainter.rand(seed, 5) * 0.22
+                    cg.setStrokeColor(UIColor(red: 0.82, green: 0.90, blue: 1,
+                                              alpha: alpha).cgColor)
+                    cg.setLineWidth(near ? 1.5 : 1.0)
+                    for dx in [-tile.width, 0, tile.width] {
+                        for dy in [-tile.height, 0, tile.height] {
+                            cg.move(to: CGPoint(x: x + dx, y: y + dy))
+                            cg.addLine(to: CGPoint(x: x + dx - len * 0.14,
+                                                   y: y + dy + len))
+                        }
+                    }
+                    cg.strokePath()
+                }
+            }
+        }
+    }
+
+    static func snow(near: Bool) -> UIImage {
+        cached("snow-\(near)") {
+            let tile = near ? CGSize(width: 360, height: 720)
+                            : CGSize(width: 320, height: 640)
+            let count = near ? 42 : 64
+            return render(tile) { cg in
+                for i in 0..<count {
+                    let seed = near ? 1200 + i : 1100 + i
+                    let x = SkyPainter.rand(seed, 2) * Double(tile.width)
+                    let y = SkyPainter.rand(seed, 3) * Double(tile.height)
+                    let r = (near ? 2.2 : 1.1) + SkyPainter.rand(seed, 4) * (near ? 2.4 : 1.3)
+                    let alpha = (near ? 0.55 : 0.35) + SkyPainter.rand(seed, 5) * 0.35
+                    cg.setFillColor(UIColor.white.withAlphaComponent(alpha).cgColor)
+                    for dx in [-tile.width, 0, tile.width] {
+                        for dy in [-tile.height, 0, tile.height] {
+                            cg.fillEllipse(in: CGRect(x: x + dx - r, y: y + dy - r,
+                                                      width: r * 2, height: r * 2))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static func cached(_ key: String, _ make: () -> UIImage) -> UIImage {
+        lock.lock()
+        defer { lock.unlock() }
+        if let hit = cache[key] { return hit }
+        let image = make()
+        cache[key] = image
+        return image
+    }
+
+    private static func render(_ size: CGSize,
+                               _ draw: (CGContext) -> Void) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { draw($0.cgContext) }
+    }
+
+    static func tiled(_ tileImage: UIImage, tile: CGSize, screen: CGSize) -> UIImage {
+        let key = "tiled-\(Int(tile.width))x\(Int(tile.height))-\(Int(screen.width))x\(Int(screen.height))-\(ObjectIdentifier(tileImage).hashValue)"
+        return cached(key) {
+            let size = CGSize(width: screen.width + tile.width * 2,
+                              height: screen.height + tile.height * 2)
+            let renderer = UIGraphicsImageRenderer(size: size)
+            return renderer.image { ctx in
+                var y: CGFloat = 0
+                while y < size.height {
+                    var x: CGFloat = 0
+                    while x < size.width {
+                        tileImage.draw(in: CGRect(x: x, y: y,
+                                                  width: tile.width, height: tile.height))
+                        x += tile.width
+                    }
+                    y += tile.height
+                }
+                _ = ctx
+            }
+        }
+    }
+}
+
+private enum CloudSprite {
+    private static var cache: [String: UIImage] = [:]
+    private static let lock = NSLock()
+
+    static func image(tint: UIColor) -> Image { Image(uiImage: uiImage(tint: tint)) }
+
+    static func uiImage(tint: UIColor) -> UIImage {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         _ = tint.getRed(&r, green: &g, blue: &b, alpha: &a)
         let key = "\(Int(r * 255))-\(Int(g * 255))-\(Int(b * 255))"
@@ -619,7 +850,6 @@ private enum CloudSprite {
         let renderer = UIGraphicsImageRenderer(size: size)
         let uiImage = renderer.image { rendererContext in
             let cg = rendererContext.cgContext
-
             let puffs: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
                 (0.24, 0.62, 0.30, 0.52),
                 (0.40, 0.48, 0.36, 0.66),
@@ -650,9 +880,8 @@ private enum CloudSprite {
                 drawSoftEllipse(cg: cg, rect: rect, tint: UIColor.white)
             }
         }
-        let image = Image(uiImage: uiImage)
-        cache[key] = image
-        return image
+        cache[key] = uiImage
+        return uiImage
     }
 
     private static func drawSoftEllipse(cg: CGContext, rect: CGRect, tint: UIColor) {
@@ -666,7 +895,6 @@ private enum CloudSprite {
                                         colors: colors,
                                         locations: locations) else { return }
         cg.saveGState()
-
         cg.translateBy(x: rect.midX, y: rect.midY)
         cg.scaleBy(x: 1, y: rect.height / rect.width)
         cg.translateBy(x: -rect.midX, y: -rect.midY)
@@ -678,7 +906,6 @@ private enum CloudSprite {
         cg.restoreGState()
     }
 }
-
 
 struct CardAppear: ViewModifier {
     let index: Int
@@ -717,7 +944,6 @@ extension View {
         modifier(CardAppear(index: index))
     }
 }
-
 
 enum Haptics {
     private static let impact = UIImpactFeedbackGenerator(style: .light)

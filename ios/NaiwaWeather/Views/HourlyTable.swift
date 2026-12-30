@@ -8,12 +8,10 @@ struct ScrollOffsetRequest {
 }
 
 final class ForecastLink: ObservableObject {
-
     @Published private(set) var dayIndex = 0
 
     let hourRequests = PassthroughSubject<ScrollOffsetRequest, Never>()
     let dayRequests = PassthroughSubject<ScrollOffsetRequest, Never>()
-
 
     weak var activity: ScrollActivity?
 
@@ -21,13 +19,10 @@ final class ForecastLink: ObservableObject {
     private(set) var driver: Driver = .none
     private var programmaticUntil = Date.distantPast
 
-
     private var dayStartHours: [Int] = [0]
     private var hourCount = 168
     var hourViewportW: CGFloat = 320
     var dayViewportW: CGFloat = 320
-
-
     var dayCardsWidth: CGFloat = CGFloat(ForecastLink.dayCount) * ForecastLink.dayCardW
         + CGFloat(ForecastLink.dayCount - 1) * (ForecastLink.dayPitch - ForecastLink.dayCardW)
 
@@ -40,17 +35,14 @@ final class ForecastLink: ObservableObject {
     func register(dayStartHours: [Int], hourCount: Int) {
         self.dayStartHours = dayStartHours
         self.hourCount = max(hourCount, 1)
-
         activeDayCount = min(max(dayStartHours.count, 1), Self.dayCount)
         if dayIndex >= activeDayCount { dayIndex = activeDayCount - 1 }
     }
-
 
     func registerDayViewport(width: CGFloat, cardsWidth: CGFloat) {
         if width > 0 { dayViewportW = width }
         if cardsWidth > 0 { dayCardsWidth = cardsWidth }
     }
-
 
     func registerHourViewport(width: CGFloat) {
         if width > 0 { hourViewportW = width }
@@ -93,28 +85,23 @@ final class ForecastLink: ObservableObject {
         return starts
     }
 
-
     private var hourMaxOffset: CGFloat {
         max(CGFloat(hourCount) * Self.colW - hourViewportW, 0)
     }
-
 
     private var maxDayFraction: Double {
         rawDayFraction(forHourOffset: hourMaxOffset)
     }
 
-
     func hourOffset(forDayFraction fraction: Double) -> CGFloat {
         let starts = extendedStarts
         let f = min(max(fraction, 0), maxDayFraction)
-
         let anchors = starts + [Double(hourCount)]
         let i = min(Int(f.rounded(.down)), activeDayCount - 1)
         let t = f - Double(i)
         let hourIndex = anchors[i] + (anchors[i + 1] - anchors[i]) * t
         return min(CGFloat(hourIndex) * Self.colW, hourMaxOffset)
     }
-
 
     private func rawDayFraction(forHourOffset x: CGFloat) -> Double {
         let starts = extendedStarts
@@ -134,7 +121,6 @@ final class ForecastLink: ObservableObject {
         rawDayFraction(forHourOffset: x)
     }
 
-
     func dayIndex(forHourOffset x: CGFloat) -> Int {
         if x >= hourMaxOffset - 0.5 { return activeDayCount - 1 }
         let starts = extendedStarts
@@ -146,18 +132,14 @@ final class ForecastLink: ObservableObject {
         return result
     }
 
-
     private var dayMaxOffset: CGFloat {
         max(dayCardsWidth - dayViewportW, 0)
     }
-
 
     func dayOffset(forDayFraction fraction: Double) -> CGFloat {
         let span = maxDayFraction
         let f = min(max(fraction, 0), span)
         let maxOffset = dayMaxOffset
-
-
         guard maxOffset > 0, span > 0 else { return 0 }
         guard maxOffset < CGFloat(span) * Self.dayPitch else {
             return CGFloat(f) * Self.dayPitch
@@ -166,7 +148,6 @@ final class ForecastLink: ObservableObject {
         let t = f / span
         return maxOffset * CGFloat(1 - pow(1 - t, k))
     }
-
 
     func dayFraction(forDayOffset x: CGFloat) -> Double {
         let span = maxDayFraction
@@ -198,7 +179,6 @@ final class ForecastLink: ObservableObject {
         hourRequests.send(ScrollOffsetRequest(x: hourOffset(forDayFraction: fraction),
                                               animated: false))
     }
-
 
     func animateToDay(_ index: Int) {
         driver = .programmatic
@@ -237,9 +217,7 @@ struct HourlyTableData {
     let hourDay: [Int]
     let dayStarts: [Int]
     let headers: [Header]
-
     let conditionSegments: [(start: Int, count: Int, condition: String, color: Color)]
-
     let rows: [[Cell]]
     let yesterdayTemps: [Double?]
     let timeLabels: [String]
@@ -255,8 +233,6 @@ struct HourlyTableData {
 
         let offset = Int64(response.utcOffsetSeconds ?? TimeZone.current.secondsFromGMT())
         let dayStartsUnix: [Int64] = days.map { Self.dayStartUnix($0.date, offset: offset) ?? 0 }
-
-
         let firstDayNumber = dayStartsUnix.first.map { ($0 + offset) / 86400 }
         var hourDay: [Int] = []
         hourDay.reserveCapacity(hours.count)
@@ -291,7 +267,6 @@ struct HourlyTableData {
                     pill = "\(Self.shortDate(day.date)) "
                         + WeatherFormat.weekdayLabel(dateString: day.date, isToday: hourDay[i] == 0)
                 } else {
-
                     pill = Self.datePill(unixTime: hour.time, offset: offset)
                 }
             }
@@ -339,13 +314,10 @@ struct HourlyTableData {
                                          color: Color(red: 0.45, green: 0.50, blue: 0.65)) },
         ]
 
-
         var yesterdayByHour: [Int64: Double] = [:]
         for point in response.yesterdayHourly ?? [] {
             if let temp = point.temp { yesterdayByHour[point.time] = temp }
         }
-
-
         let yesterday: [Double?] = hours.indices.map { i in
             if i >= 24 { return hours[i - 24].temp }
             let hour = hours[i]
@@ -370,8 +342,6 @@ struct HourlyTableData {
     static func versionKey(response: WeatherResponse, hours: [HourlyWeather]) -> String {
         let lat = response.location?.lat ?? 0
         let lon = response.location?.lon ?? 0
-
-
         var fingerprint = 0.0
         for (i, hour) in hours.enumerated() {
             fingerprint += (hour.temp ?? 0) * Double(i + 1)
@@ -383,7 +353,6 @@ struct HourlyTableData {
         let yesterdayCount = response.yesterdayHourly?.count ?? 0
         return "\(response.updatedAt ?? "")|\(hours.first?.time ?? 0)|\(hours.count)|\(lat)|\(lon)|\(Int(fingerprint * 10))|\(unit)|\(firstDate)|\(yesterdayCount)"
     }
-
 
     private static var cached: HourlyTableData?
 
@@ -412,10 +381,8 @@ struct HourlyTableData {
         return daysSinceEpoch * 86400 - offset
     }
 
-
     private static func datePill(unixTime: Int64, offset: Int64) -> String {
         let dayNumber = (unixTime + offset) / 86400
-
         let weekday = Int(((dayNumber % 7) + 7 + 4) % 7)
         let names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
         let z = dayNumber + 719468
@@ -475,7 +442,6 @@ struct HourlyTableData {
         case ..<7: color = .orange
         default: color = .red
         }
-
         var text = "\(level)级"
         if let direction {
             let arrows = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
@@ -510,7 +476,6 @@ struct HourlyTableData {
                     color: Color(red: 0.40, green: 0.35, blue: 0.65))
     }
 
-
     private static func conditionColor(_ condition: String) -> Color {
         if condition.contains("雷") { return Color(red: 0.45, green: 0.30, blue: 0.80) }
         if condition.contains("雪") { return Color(red: 0.55, green: 0.75, blue: 0.95) }
@@ -523,7 +488,6 @@ struct HourlyTableData {
         if condition.contains("阴") { return Color(red: 0.45, green: 0.50, blue: 0.60) }
         return Color(red: 0.20, green: 0.60, blue: 0.65)
     }
-
 
     private static func rainCell(_ v: Double?, precipMm: Double?) -> Cell {
         guard let v else {
@@ -546,7 +510,6 @@ struct HourlyTableData {
         }
         return Cell(text: "\(n)%", color: color)
     }
-
 
     private static func mmText(_ v: Double) -> String {
         let text = String(format: "%.1f", v)
@@ -628,7 +591,6 @@ struct HourlyTableCard: View {
         }
     }
 
-
     @ViewBuilder
     private var sunTimes: some View {
         if let today = response.daily?.first,
@@ -645,14 +607,12 @@ struct HourlyTableCard: View {
         }
     }
 
-
     private static func timeText(_ iso: String?) -> String? {
         guard let iso, let t = iso.firstIndex(of: "T") else { return nil }
         let rest = iso[iso.index(after: t)...]
         guard rest.count >= 5 else { return nil }
         return String(rest.prefix(5))
     }
-
 
     private var settingsMenu: some View {
         Menu {
@@ -683,7 +643,6 @@ struct HourlyTableCard: View {
     }
 
     private var selectionLine: some View {
-
         ZStack(alignment: .leading) {
             if let i = selectedIndex, data.hours.indices.contains(i) {
                 selectedLine(hour: data.hours[i], index: i)
@@ -772,8 +731,6 @@ struct HourlyTableCard: View {
     private var tableBody: some View {
         HStack(alignment: .top, spacing: 4) {
             labelColumn
-
-
             GeometryReader { proxy in
             LinkedScrollView(
                 contentSize: CGSize(
@@ -838,7 +795,6 @@ enum HourlyTableLayout {
     static let colW: CGFloat = 56
     static let headerH: CGFloat = 66
     static let chartH: CGFloat = 122
-
     static let bandH: CGFloat = 24
     static let rowH: CGFloat = 30
     static let timeH: CGFloat = 22
@@ -852,7 +808,6 @@ enum HourlyTableLayout {
         chartH + CGFloat(rowCount) * (spacing + rowH) + spacing + timeH
     }
 }
-
 
 struct HourlyTableContent: View, Equatable {
     let data: HourlyTableData
@@ -875,7 +830,6 @@ struct HourlyTableContent: View, Equatable {
     private var canvasHeight: CGFloat {
         HourlyTableLayout.canvasHeight(rowCount: visibleRows.count)
     }
-
 
     private static let segmentColumns = 24
 
@@ -906,59 +860,79 @@ struct HourlyTableContent: View, Equatable {
             }
         }
         .frame(width: contentWidth)
+        .contentShape(Rectangle())
+        .onTapGesture { location in
+            guard location.y < HourlyTableLayout.headerH else { return }
+            let index = Int(location.x / HourlyTableLayout.colW)
+            if data.headers.indices.contains(index) {
+                onTapColumn(index)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("逐小时预报表，点一列看该小时各源明细")
     }
 
     private var headerColumns: some View {
         HStack(spacing: 0) {
-            ForEach(data.headers.indices, id: \.self) { i in
-                columnHeader(header: data.headers[i], index: i)
+            ForEach(0..<segmentCount, id: \.self) { segment in
+                let startColumn = segment * Self.segmentColumns
+                let columns = min(Self.segmentColumns,
+                                  data.headers.count - startColumn)
+                Canvas { context, _ in
+                    context.translateBy(
+                        x: -CGFloat(startColumn) * HourlyTableLayout.colW, y: 0)
+                    drawHeaders(context: &context,
+                                columns: startColumn..<(startColumn + max(columns, 1)))
+                }
+                .frame(width: CGFloat(max(columns, 1)) * HourlyTableLayout.colW,
+                       height: HourlyTableLayout.headerH)
             }
         }
         .frame(height: HourlyTableLayout.headerH)
     }
 
-    private func columnHeader(header: HourlyTableData.Header, index: Int) -> some View {
-        Button {
-            onTapColumn(index)
-        } label: {
-            VStack(spacing: 4) {
-                if let pill = header.pill {
-                    Text(pill)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.primary)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Color(red: 0.15, green: 0.55, blue: 0.45).opacity(0.75),
-                                    in: Capsule())
-                        .fixedSize()
-                } else {
-                    Text(" ").font(.caption2).padding(.vertical, 2)
-                }
-                Image(systemName: header.symbol)
-                    .font(.title3)
-                    .foregroundStyle(header.color)
-                    .frame(height: 24)
-                Text(header.condition)
-                    .font(.caption2)
-                    .foregroundStyle(Color.primary.opacity(0.85))
-                    .lineLimit(1)
+    private func drawHeaders(context: inout GraphicsContext, columns: Range<Int>) {
+        let colW = HourlyTableLayout.colW
+        let headerH = HourlyTableLayout.headerH
+        for i in columns where data.headers.indices.contains(i) {
+            let header = data.headers[i]
+            let x = CGFloat(i) * colW
+            let rect = CGRect(x: x + 2, y: 0, width: colW - 4, height: headerH)
+            let shape = Path(roundedRect: rect, cornerRadius: 10)
+            context.fill(shape, with: .color(Color.primary.opacity(
+                selectedIndex == i ? 0.28 : 0.10)))
+            context.stroke(shape, with: .color(Color.primary.opacity(
+                selectedIndex == i ? 0.55 : 0.16)), lineWidth: 1)
+            let centerX = x + colW / 2
+            if let pill = header.pill {
+                let text = context.resolve(
+                    Text(pill).font(.caption2.weight(.bold))
+                        .foregroundColor(.primary))
+                let textSize = text.measure(in: CGSize(width: colW, height: 20))
+                let pillRect = CGRect(x: centerX - textSize.width / 2 - 6, y: 4,
+                                      width: textSize.width + 12, height: 17)
+                context.fill(Path(roundedRect: pillRect, cornerRadius: 8.5),
+                             with: .color(Color(red: 0.15, green: 0.55, blue: 0.45)
+                                 .opacity(0.75)))
+                context.draw(text, at: CGPoint(x: centerX, y: 12.5), anchor: .center)
             }
-            .frame(width: HourlyTableLayout.colW - 4, height: HourlyTableLayout.headerH)
-            .background(selectedIndex == index
-                        ? Color.primary.opacity(0.28) : Color.primary.opacity(0.10),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color.primary.opacity(selectedIndex == index ? 0.55 : 0.16),
-                        lineWidth: 1))
-            .frame(width: HourlyTableLayout.colW, height: HourlyTableLayout.headerH)
-            .contentShape(Rectangle())
+            if let symbol = UIImage(systemName: header.symbol)?
+                .withTintColor(UIColor(header.color), renderingMode: .alwaysOriginal) {
+                let side: CGFloat = 22
+                context.draw(Image(uiImage: symbol),
+                             in: CGRect(x: centerX - side / 2, y: 24,
+                                        width: side, height: side))
+            }
+            let condition = context.resolve(
+                Text(header.condition).font(.caption2)
+                    .foregroundColor(Color.primary.opacity(0.85)))
+            context.draw(condition, at: CGPoint(x: centerX, y: headerH - 9),
+                         anchor: .center)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(data.timeLabels.indices.contains(index) ? data.timeLabels[index] : "") \(header.condition) \(WeatherFormat.temp(data.hours.indices.contains(index) ? data.hours[index].temp : nil))")
     }
 
 
     private func chartPoint(_ i: Int, _ v: Double) -> CGPoint {
-
         let plotH = HourlyTableLayout.chartH - HourlyTableLayout.bandH
         return CGPoint(
             x: CGFloat(i) * HourlyTableLayout.colW + HourlyTableLayout.colW / 2,
@@ -969,11 +943,9 @@ struct HourlyTableContent: View, Equatable {
 
     private func draw(context: inout GraphicsContext, size: CGSize,
                       columns: Range<Int>) {
-
         let padded = max(columns.lowerBound - 1, 0)..<min(columns.upperBound + 1, data.hours.count)
         let green = Color(red: 0.0, green: 0.78, blue: 0.50)
         let chartH = HourlyTableLayout.chartH
-
 
         if let selected = selectedIndex, data.hours.indices.contains(selected) {
             let x = CGFloat(selected) * HourlyTableLayout.colW
@@ -986,7 +958,6 @@ struct HourlyTableContent: View, Equatable {
             guide.addLine(to: CGPoint(x: x + HourlyTableLayout.colW / 2, y: chartH))
             context.stroke(guide, with: .color(Color.primary.opacity(0.25)), lineWidth: 1)
         }
-
 
         var fill = Path()
         var started = false
@@ -1015,7 +986,6 @@ struct HourlyTableContent: View, Equatable {
                 endPoint: CGPoint(x: 0, y: chartH)))
         }
 
-
         var yesterday = Path()
         started = false
         for i in data.yesterdayTemps.indices where padded.contains(i) {
@@ -1025,7 +995,6 @@ struct HourlyTableContent: View, Equatable {
         }
         context.stroke(yesterday, with: .color(Color.primary.opacity(0.55)),
                        style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
-
 
         if !scatter {
             var line = Path()
@@ -1038,7 +1007,6 @@ struct HourlyTableContent: View, Equatable {
             context.stroke(line, with: .color(green),
                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
         }
-
 
         for (i, hour) in data.hours.enumerated() where padded.contains(i) {
             guard let v = hour.temp else { continue }
@@ -1055,7 +1023,6 @@ struct HourlyTableContent: View, Equatable {
                                  : Color.primary)
             context.draw(label, at: CGPoint(x: p.x, y: max(p.y - 14, 8)), anchor: .center)
         }
-
 
         let bandY = chartH - HourlyTableLayout.bandH + 2
         for segment in data.conditionSegments where segment.start + segment.count > columns.lowerBound && segment.start < columns.upperBound {
@@ -1075,7 +1042,6 @@ struct HourlyTableContent: View, Equatable {
                              anchor: .center)
             }
         }
-
 
         var rowY = chartH + HourlyTableLayout.spacing
         for row in visibleRows {
@@ -1099,7 +1065,6 @@ struct HourlyTableContent: View, Equatable {
             rowY += HourlyTableLayout.rowH + HourlyTableLayout.spacing
         }
 
-
         for (i, label) in data.timeLabels.enumerated() where columns.contains(i) {
             let isNow = i == 0
             let text = Text(label)
@@ -1115,7 +1080,6 @@ struct HourlyTableContent: View, Equatable {
         }
     }
 }
-
 
 private struct DashedLine: Shape {
     func path(in rect: CGRect) -> Path {
