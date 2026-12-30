@@ -303,19 +303,24 @@ private enum SkyPainter {
 
     static func drawSun(context: inout GraphicsContext, size: CGSize,
                         center: CGPoint, radius: CGFloat, strength: Double) {
-        softCircle(context: &context, center: center, radius: radius * 6.5,
-                   color: rgb(255, 206, 110), alpha: 0.28 * strength)
-        softCircle(context: &context, center: center, radius: radius * 3.0,
-                   color: rgb(255, 222, 140), alpha: 0.38 * strength)
-        let disc = CGRect(x: center.x - radius, y: center.y - radius,
-                          width: radius * 2, height: radius * 2)
+        softCircle(context: &context, center: center, radius: radius * 9,
+                   color: rgb(255, 206, 110), alpha: 0.30 * strength)
+        softCircle(context: &context, center: center, radius: radius * 4.2,
+                   color: rgb(255, 226, 150), alpha: 0.42 * strength)
+        softCircle(context: &context, center: center, radius: radius * 1.9,
+                   color: rgb(255, 242, 200), alpha: 0.55 * strength)
+        let core = radius * 0.62
+        let disc = CGRect(x: center.x - core, y: center.y - core,
+                          width: core * 2, height: core * 2)
         context.fill(
             Path(ellipseIn: disc),
             with: .radialGradient(
-                Gradient(colors: [rgb(255, 254, 240),
-                                  rgb(255, 238, 178),
-                                  rgb(255, 214, 120)]),
-                center: center, startRadius: 0, endRadius: radius))
+                Gradient(stops: [
+                    .init(color: Color.white.opacity(0.95 * strength), location: 0),
+                    .init(color: rgb(255, 244, 205).opacity(0.85 * strength), location: 0.55),
+                    .init(color: rgb(255, 224, 150).opacity(0), location: 1),
+                ]),
+                center: center, startRadius: 0, endRadius: core))
     }
 
     static func drawMoon(context: inout GraphicsContext, size: CGSize, strength: Double) {

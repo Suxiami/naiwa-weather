@@ -121,7 +121,6 @@ struct ContentView: View {
         let _ = settingsVersion
         return NavigationStack {
             ZStack(alignment: .top) {
-                WTheme.page.ignoresSafeArea()
                 WeatherBackgroundLayer(
                     activity: scrollActivity,
                     condition: viewModel.response?.current?.condition,
@@ -133,9 +132,8 @@ struct ContentView: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.42),
-                        .init(color: WTheme.page.opacity(0.55), location: 0.72),
-                        .init(color: WTheme.page.opacity(0.94), location: 1),
+                        .init(color: .clear, location: 0.78),
+                        .init(color: Color.black.opacity(0.20), location: 1),
                     ],
                     startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
@@ -150,6 +148,10 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
         }
+        .environment(\.colorScheme, .dark)
+        .toolbarBackground(Color(red: 0.05, green: 0.09, blue: 0.18).opacity(0.88),
+                           for: .tabBar)
+        .toolbarColorScheme(.dark, for: .tabBar)
     }
 
     private var backgroundPhase: WeatherBackgroundView.Phase {
@@ -241,20 +243,6 @@ struct ContentView: View {
         .padding(.top, 16)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
-        .background {
-            UnevenRoundedRectangle(
-                topLeadingRadius: 28, bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0, topTrailingRadius: 28,
-                style: .continuous)
-            .fill(WTheme.page.opacity(0.90))
-            .overlay(alignment: .top) {
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 28, bottomLeadingRadius: 0,
-                    bottomTrailingRadius: 0, topTrailingRadius: 28,
-                    style: .continuous)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.7)
-            }
-        }
     }
 
     @ViewBuilder
