@@ -1,6 +1,5 @@
 import SwiftUI
 
-
 struct MinutelyChartView: View {
     let points: [MinutelyPoint]
     let utcOffsetSeconds: Int?
@@ -14,7 +13,6 @@ struct MinutelyChartView: View {
                 ForEach(points) { pt in
                     let v = max(pt.precip ?? 0, 0)
                     RoundedRectangle(cornerRadius: 2)
-
                         .fill(pt.precip == nil ? Color.primary.opacity(0.06)
                               : (v > 0 ? Color(red: 0.45, green: 0.78, blue: 1.0) : Color.primary.opacity(0.18)))
                         .frame(height: max(CGFloat(v / maxV) * 56 * (grown ? 1 : 0.04), 3))
@@ -36,7 +34,6 @@ struct MinutelyChartView: View {
         }
     }
 }
-
 
 struct AirQualityHourlyView: View {
     let points: [AirQualityHour]
@@ -97,10 +94,10 @@ struct AirQualityHourlyView: View {
     }
 }
 
-
 struct SunArcView: View {
     let today: DailyWeather?
     let utcOffsetSeconds: Int?
+    var showsLabels: Bool = true
 
     var body: some View {
         let sunrise = WeatherFormat.parseISO8601(today?.sunrise)
@@ -109,13 +106,11 @@ struct SunArcView: View {
             GeometryReader { geo in
                 let w = geo.size.width, h = geo.size.height
                 ZStack {
-
                     Path { p in
                         p.move(to: CGPoint(x: 0, y: h - 6))
                         p.addLine(to: CGPoint(x: w, y: h - 6))
                     }
                     .stroke(Color.primary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-
                     Path { p in
                         p.move(to: CGPoint(x: 14, y: h - 6))
                         p.addQuadCurve(to: CGPoint(x: w - 14, y: h - 6),
@@ -126,7 +121,6 @@ struct SunArcView: View {
                         let now = Date()
                         let frac = now.timeIntervalSince(sunrise) / max(sunset.timeIntervalSince(sunrise), 1)
                         let clamped = min(max(frac, 0), 1)
-
                         let p0 = CGPoint(x: 14, y: h - 6)
                         let p1 = CGPoint(x: w / 2, y: -h * 0.55)
                         let p2 = CGPoint(x: w - 14, y: h - 6)
@@ -142,6 +136,7 @@ struct SunArcView: View {
                 }
             }
             .frame(height: 92)
+            if showsLabels {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Label("日出", systemImage: "sunrise.fill").font(.caption).foregroundStyle(Color.primary.opacity(0.75))
@@ -163,6 +158,7 @@ struct SunArcView: View {
                         .font(.headline.monospacedDigit()).foregroundStyle(Color.primary)
                 }
             }
+            }
         }
     }
 
@@ -180,7 +176,6 @@ struct SunArcView: View {
         }
     }
 }
-
 
 struct WindCompassView: View {
     let degree: Double?
@@ -222,7 +217,6 @@ struct WindCompassView: View {
         }
     }
 }
-
 
 struct AQIGaugeView: View {
     let aqi: Double

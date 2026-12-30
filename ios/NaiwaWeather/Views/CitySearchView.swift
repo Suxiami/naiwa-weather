@@ -1,7 +1,6 @@
 import CoreLocation
 import SwiftUI
 
-
 struct CitySearchView: View {
     @ObservedObject var viewModel: WeatherViewModel
     @Environment(\.dismiss) private var dismiss
@@ -49,7 +48,6 @@ struct CitySearchView: View {
                         viewModel.moveCities(fromOffsets: offsets, toOffset: destination)
                     }
                     .onDelete { offsets in
-
                         let targets = offsets.map { viewModel.savedCities[$0] }
                         for city in targets {
                             viewModel.removeCity(city)
@@ -96,7 +94,6 @@ struct CitySearchView: View {
             }
             .onSubmit(of: .search) { Task { await search() } }
             .onChange(of: query) { _, newValue in
-
                 searchGeneration += 1
                 results = []
                 message = nil
@@ -147,7 +144,6 @@ struct CitySearchView: View {
         .padding(.vertical, 2)
     }
 
-
     private func subtitle(for city: SavedCity) -> String? {
         var parts: [String] = []
         if let detail = city.detail, detail != city.name {
@@ -187,15 +183,12 @@ struct CitySearchView: View {
             var seen = Set<String>()
             results = placemarks.compactMap { pm in
                 guard let loc = pm.location else { return nil }
-
-
                 let place = PlaceName.from(pm)
                 let city = SavedCity(
                     name: place?.short ?? q,
                     detail: place?.full,
                     latitude: loc.coordinate.latitude,
                     longitude: loc.coordinate.longitude,
-
                     elevation: loc.verticalAccuracy >= 0 ? loc.altitude : nil,
                     admin2: pm.locality ?? pm.subAdministrativeArea,
                     admin3: pm.subLocality

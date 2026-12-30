@@ -20,7 +20,6 @@ final class ScrollActivity: ObservableObject {
 
 struct LinkedScrollView<Content: View>: UIViewRepresentable {
     let contentSize: CGSize
-
     let contentVersion: String
     let requests: PassthroughSubject<ScrollOffsetRequest, Never>
     let onScroll: (CGFloat, CGFloat) -> Void

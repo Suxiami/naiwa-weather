@@ -1,6 +1,5 @@
 import Foundation
 
-
 enum SharedStore {
     static let appGroupID = "group.com.suxiami.naiwaweather"
 
@@ -28,7 +27,6 @@ enum SharedStore {
         static let aiFormat = "aiFormat"
     }
 
-
     static let fallbackLatitude = 25.07485
     static let fallbackLongitude = 117.01775
     static let fallbackPlaceName = "龙岩新罗"
@@ -37,11 +35,9 @@ enum SharedStore {
     private static let defaults: UserDefaults =
         UserDefaults(suiteName: appGroupID) ?? .standard
 
-
     static var appGroupAvailable: Bool {
         UserDefaults(suiteName: appGroupID) != nil
     }
-
 
     static let defaultBaseURL = "https://weather.suxiami.top"
 
@@ -69,7 +65,6 @@ enum SharedStore {
         self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-
     static func normalizedBaseURL(_ raw: String) -> String {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while value.hasSuffix("/") {
@@ -77,7 +72,6 @@ enum SharedStore {
         }
         return value
     }
-
 
     static var lastLatitude: Double? {
         guard defaults.object(forKey: Key.lastLatitude) != nil else { return nil }
@@ -109,12 +103,10 @@ enum SharedStore {
         }
     }
 
-
     static func saveLastCoordinate(latitude: Double, longitude: Double) {
         defaults.set(latitude, forKey: Key.lastLatitude)
         defaults.set(longitude, forKey: Key.lastLongitude)
     }
-
 
     static var coordinateForWidget: (latitude: Double, longitude: Double) {
         if let lat = lastLatitude, let lon = lastLongitude {
@@ -122,7 +114,6 @@ enum SharedStore {
         }
         return (fallbackLatitude, fallbackLongitude)
     }
-
 
     static func saveCachedResponse(_ data: Data) {
         if defaults.data(forKey: Key.cachedResponseJSON) != data {
@@ -135,7 +126,6 @@ enum SharedStore {
         guard let data = defaults.data(forKey: Key.cachedResponseJSON) else { return nil }
         return try? JSONDecoder().decode(WeatherResponse.self, from: data)
     }
-
 
     static func saveCachedResponse(_ data: Data, cityID: String) {
         defaults.set(data, forKey: "cachedJSON_\(cityID)")
@@ -151,7 +141,6 @@ enum SharedStore {
         let value = defaults.double(forKey: "cachedAt_\(cityID)")
         return value > 0 ? Date(timeIntervalSince1970: value) : nil
     }
-
 
     static var useFahrenheit: Bool {
         get { defaults.bool(forKey: Key.useFahrenheit) }
@@ -185,7 +174,6 @@ enum SharedStore {
         }
     }
 
-
     static var selectedCityID: String? {
         get { defaults.string(forKey: Key.selectedCityID) }
         set {
@@ -193,7 +181,6 @@ enum SharedStore {
             else { defaults.removeObject(forKey: Key.selectedCityID) }
         }
     }
-
 
     static var metricGridKindRaws: [String]? {
         get { defaults.stringArray(forKey: Key.metricGridKinds) }

@@ -1,6 +1,5 @@
 import SwiftUI
 
-
 struct Confidence {
     var percent: Int
     var conditionScore: Double?
@@ -54,7 +53,6 @@ enum ConfidenceCalc {
     static func hourly(_ hour: HourlyWeather, index: Int) -> Confidence? {
         let temps: [Double] = (hour.sources ?? []).compactMap { $0.temp }
         let rains: [Double] = (hour.sources ?? []).compactMap { $0.rainProb }
-
         let hoursAhead = max(0, (Double(hour.time) - Date().timeIntervalSince1970) / 3600)
         let decay = 1.0 - min(hoursAhead * 0.0025, 0.18)
         let note = hoursAhead <= 1
@@ -69,7 +67,6 @@ enum ConfidenceCalc {
         let tmaxes: [Double] = sources.compactMap { $0.tmax }
         let tmins: [Double] = sources.compactMap { $0.tmin }
         let rains: [Double] = sources.compactMap { $0.rainProb }
-
         let spread = averageSpread(tmaxes, tmins)
         let decay = max(1.0 - Double(max(index, 0)) * 0.04, 0.4)
         let note = index == 0
@@ -79,7 +76,6 @@ enum ConfidenceCalc {
                     rains: rains, decay: decay, horizonNote: note,
                     tempSpreadOverride: spread)
     }
-
 
     private static func make(voteDetail: [String: Int]?,
                              temps: [Double],
@@ -111,7 +107,6 @@ enum ConfidenceCalc {
         if let conditionScore { weighted += conditionScore * 0.45; weightSum += 0.45 }
         if let tempScore { weighted += tempScore * 0.35; weightSum += 0.35 }
         if let rainScore { weighted += rainScore * 0.20; weightSum += 0.20 }
-
         guard weightSum >= 0.35 else { return nil }
 
         let raw = weighted / weightSum * decay

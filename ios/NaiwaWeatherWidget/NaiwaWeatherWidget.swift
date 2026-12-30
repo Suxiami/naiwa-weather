@@ -1,16 +1,13 @@
 import SwiftUI
 import WidgetKit
 
-
 struct WeatherEntry: TimelineEntry {
     var date: Date
     var response: WeatherResponse?
     var placeName: String
     var isConfigured: Bool
-
     var isStaleCache: Bool = false
 }
-
 
 struct WeatherTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> WeatherEntry {
@@ -23,7 +20,6 @@ struct WeatherTimelineProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> Void) {
-
         if context.isPreview {
             completion(placeholder(in: context))
             return
@@ -42,14 +38,11 @@ struct WeatherTimelineProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> Void) {
         Task {
             let entry = await loadEntry()
-
-
             let cacheAge = SharedStore.cachedAt.map { Date().timeIntervalSince($0) } ?? 0
             let nextRefresh = Date().addingTimeInterval(max(30 * 60 - cacheAge, 5 * 60))
             completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
         }
     }
-
 
     private func loadEntry() async -> WeatherEntry {
         let placeName = SharedStore.lastPlaceName ?? SharedStore.fallbackPlaceName
@@ -139,7 +132,6 @@ struct WeatherTimelineProvider: TimelineProvider {
     }
 }
 
-
 struct NaiwaWeatherWidget: Widget {
     let kind = "NaiwaWeatherWidget"
 
@@ -160,7 +152,6 @@ struct NaiwaWeatherWidgetBundle: WidgetBundle {
         NaiwaWeatherWidget()
     }
 }
-
 
 struct WeatherWidgetView: View {
     @Environment(\.widgetFamily) private var family
@@ -205,7 +196,6 @@ struct WeatherWidgetView: View {
             emptyView
         }
     }
-
 
     private var placeLabel: some View {
         HStack(spacing: 3) {
@@ -292,7 +282,6 @@ struct WeatherWidgetView: View {
         }
     }
 
-
     private func accessoryCircular(response: WeatherResponse) -> some View {
         let today = response.daily?.first
         let lo = min(today?.tmin ?? -10, response.current?.temp ?? 0) - 5
@@ -338,7 +327,6 @@ struct WeatherWidgetView: View {
         )
     }
 
-
     private func glassPanel<Content: View>(
         @ViewBuilder content: () -> Content
     ) -> some View {
@@ -356,7 +344,6 @@ struct WeatherWidgetView: View {
                     }
             }
     }
-
 
     private func smallView(response: WeatherResponse) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -523,7 +510,6 @@ struct WeatherWidgetView: View {
         }
         .frame(height: 6)
     }
-
 
     private var unconfiguredView: some View {
         VStack(spacing: 10) {

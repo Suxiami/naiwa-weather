@@ -13,10 +13,8 @@ struct ContentView: View {
     @State private var showCities = false
     @State private var selectedMetric: MetricKind?
     @State private var showCurrentDetail = false
-    @State private var selectedSource: SourceStatus?
     @State private var metricKinds: [MetricKind] = Self.loadMetricKinds()
     @State private var showMetricEditor = false
-    @State private var showSourceInfo = false
 
     private static func loadMetricKinds() -> [MetricKind] {
         let raws = SharedStore.metricGridKindRaws ?? []
@@ -43,14 +41,11 @@ struct ContentView: View {
             mainContent
                 .tabItem { Label("天气", systemImage: selectedTab == 0 ? "cloud.sun.fill" : "cloud.sun") }
                 .tag(0)
-            dataTab
-                .tabItem { Label("数据", systemImage: selectedTab == 1 ? "chart.bar.fill" : "chart.bar") }
-                .tag(1)
             SettingsView(viewModel: viewModel) {
                 Task { await viewModel.configurationDidChange() }
             }
-            .tabItem { Label("设置", systemImage: selectedTab == 2 ? "gearshape.fill" : "gearshape") }
-            .tag(2)
+            .tabItem { Label("设置", systemImage: selectedTab == 1 ? "gearshape.fill" : "gearshape") }
+            .tag(1)
         }
         .tint(WTheme.green)
         .onChange(of: selectedTab) { _, tab in
@@ -65,11 +60,6 @@ struct ContentView: View {
         .sheet(isPresented: $showCurrentDetail) {
             if let response = viewModel.response {
                 CurrentDetailView(response: response)
-            }
-        }
-        .sheet(item: $selectedSource) { status in
-            if let response = viewModel.response {
-                SourceDetailView(status: status, response: response)
             }
         }
         .sheet(item: $selectedHour) { hour in
@@ -103,7 +93,7 @@ struct ContentView: View {
                 await viewModel.refresh(force: false)
             } else if !didGuideToSettings {
                 didGuideToSettings = true
-                selectedTab = 2
+                selectedTab = 1
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -131,7 +121,6 @@ struct ContentView: View {
         let _ = settingsVersion
         return NavigationStack {
             ZStack(alignment: .top) {
-                WTheme.page.ignoresSafeArea()
                 WeatherBackgroundLayer(
                     activity: scrollActivity,
                     condition: viewModel.response?.current?.condition,
@@ -143,20 +132,26 @@ struct ContentView: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.42),
-                        .init(color: WTheme.page.opacity(0.55), location: 0.72),
-                        .init(color: WTheme.page.opacity(0.94), location: 1),
+                        .init(color: .clear, location: 0.78),
+                        .init(color: Color.black.opacity(0.20), location: 1),
                     ],
                     startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
                 scrollContent
-                topBar
+                TopBarView(activity: scrollActivity,
+                           isLoading: viewModel.isLoading,
+                           onRefresh: { Task { await viewModel.refresh(force: true) } },
+                           onCities: { showCities = true })
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
         }
+        .environment(\.colorScheme, .dark)
+        .toolbarBackground(Color(red: 0.05, green: 0.09, blue: 0.18).opacity(0.88),
+                           for: .tabBar)
+        .toolbarColorScheme(.dark, for: .tabBar)
     }
 
     private var backgroundPhase: WeatherBackgroundView.Phase {
@@ -218,53 +213,6 @@ struct ContentView: View {
         }
     }
 
-    private var topBar: some View {
-        HStack {
-            Button {
-                Haptics.tap()
-                Task { await viewModel.refresh(force: true) }
-            } label: {
-                Group {
-                    if viewModel.isLoading {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(Color.white)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 15, weight: .semibold))
-                    }
-                }
-                .foregroundStyle(Color.white)
-                .frame(width: 36, height: 36)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-                .background(Color.black.opacity(0.30), in: Circle())
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
-            }
-            .buttonStyle(PressableStyle())
-            .disabled(viewModel.isLoading)
-            .accessibilityLabel("刷新")
-            Spacer()
-            Button {
-                Haptics.tap()
-                showCities = true
-            } label: {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 36, height: 36)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-                    .background(Color.black.opacity(0.30), in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("城市列表")
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-    }
-
     @ViewBuilder
     private func heroContent(response: WeatherResponse) -> some View {
         VStack(spacing: 14) {
@@ -290,26 +238,11 @@ struct ContentView: View {
                 cardView(kind: kind, response: response)
                     .cardAppear(index)
             }
-            footer(response: response)
         }
         .padding(.horizontal, 16)
         .padding(.top, 16)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
-        .background {
-            UnevenRoundedRectangle(
-                topLeadingRadius: 28, bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0, topTrailingRadius: 28,
-                style: .continuous)
-            .fill(WTheme.page.opacity(0.90))
-            .overlay(alignment: .top) {
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 28, bottomLeadingRadius: 0,
-                    bottomTrailingRadius: 0, topTrailingRadius: 28,
-                    style: .continuous)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.7)
-            }
-        }
     }
 
     @ViewBuilder
@@ -350,6 +283,12 @@ struct ContentView: View {
             professionalCard(response: response)
         case .sun:
             SunMoonCard(response: response)
+        case .history:
+            HistoryCard(latitude: viewModel.currentLatitude,
+                        longitude: viewModel.currentLongitude,
+                        todayTmax: response.daily?.first?.tmax,
+                        todayTmin: response.daily?.first?.tmin,
+                        compact: true)
         case .today:
             VStack(spacing: 12) {
                 TempChangeCard(response: response)
@@ -357,50 +296,6 @@ struct ContentView: View {
             }
         }
     }
-
-    private var dataTab: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 12) {
-                    if let response = viewModel.response {
-                        sourceStatusCard(response: response)
-                        HistoryCard(latitude: viewModel.currentLatitude,
-                                    longitude: viewModel.currentLongitude,
-                                    todayTmax: response.daily?.first?.tmax,
-                                    todayTmin: response.daily?.first?.tmin)
-                    } else {
-                        GlassCard {
-                            VStack(spacing: 10) {
-                                Image(systemName: "chart.bar")
-                                    .font(.system(size: 30))
-                                    .foregroundStyle(WTheme.green)
-                                Text("暂无数据")
-                                    .font(.headline)
-                                Text("回天气页下拉刷新一次，这里会显示各源状态和投票明细。")
-                                    .font(.subheadline)
-                                    .foregroundStyle(Color.primary.opacity(0.7))
-                                    .multilineTextAlignment(.center)
-                            }
-                            .padding(24)
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .padding(.bottom, 32)
-            }
-            .background(PageBackground())
-            .navigationTitle("数据")
-            .navigationBarTitleDisplayMode(.inline)
-            .refreshable {
-                if await viewModel.refresh(force: true) {
-                    Haptics.success()
-                }
-            }
-        }
-    }
-
 
     private var onboardingCard: some View {
         GlassCard {
@@ -416,7 +311,7 @@ struct ContentView: View {
                     .foregroundStyle(Color.primary.opacity(0.85))
                     .multilineTextAlignment(.center)
                 Button {
-                    selectedTab = 2
+                    selectedTab = 1
                 } label: {
                     Text("去设置填写")
                         .font(.headline)
@@ -498,7 +393,6 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
-
 
     private func consensusLineText(response: WeatherResponse) -> String {
         let sources = response.current?.sources ?? []
@@ -609,7 +503,6 @@ struct ContentView: View {
         .accessibilityLabel("当前温度 \(WeatherFormat.temp(temp))")
     }
 
-
     private func warningsCard(warnings: [WeatherWarning], response: WeatherResponse) -> some View {
         VStack(spacing: 10) {
             ForEach(warnings) { warning in
@@ -693,7 +586,15 @@ struct ContentView: View {
             return nil
         }()
         let headline = summary ?? rain2h ?? derived ?? "暂无分钟降水数据"
-        let subline = (summary != nil && rain2h != nil && rain2h != summary) ? rain2h : nil
+        let subline: String? = {
+            guard let summary, let rain2h, rain2h != summary else { return nil }
+            let noRain = { (t: String) in
+                t.contains("无雨") || t.contains("无降水") || t.contains("没雨")
+            }
+            if noRain(summary), noRain(rain2h) { return nil }
+            if summary.contains(rain2h) || rain2h.contains(summary) { return nil }
+            return rain2h
+        }()
         let okNames = Set((response.sourceStatus ?? []).filter(\.ok).map(\.source))
         let badgeParts = ["和风", "彩云", "福建气象"].filter { okNames.contains($0) }
         let badge = badgeParts.isEmpty ? nil : badgeParts.joined(separator: "+")
@@ -738,7 +639,6 @@ struct ContentView: View {
         if text.contains("阴") { return "cloud" }
         return "cloud"
     }
-
 
     private func fourGrid(response: WeatherResponse) -> some View {
         let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -870,7 +770,6 @@ struct ContentView: View {
         }
     }
 
-
     private func professionalCard(response: WeatherResponse) -> some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
@@ -974,93 +873,6 @@ struct ContentView: View {
         }
     }
 
-
-    private func sourceStatusCard(response: WeatherResponse) -> some View {
-        let statuses = response.sourceStatus ?? []
-        return GlassCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    CardTitle(text: "数据源状态", systemImage: "antenna.radiowaves.left.and.right")
-                    Spacer()
-                    Button {
-                        Haptics.tap()
-                        showSourceInfo = true
-                    } label: {
-                        Image(systemName: "info.circle")
-                            .foregroundStyle(Color.primary.opacity(0.7))
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("数据源说明")
-                    .popover(isPresented: $showSourceInfo) {
-                        Text("这里列的是本次实际参与共识的数据源，福建气象（知天气）只在龙岩本地范围内参与；某家异常时其余源照常出结果。")
-                            .font(.subheadline)
-                            .padding(16)
-                            .frame(width: 260)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .presentationCompactAdaptation(.popover)
-                    }
-                }
-                if statuses.isEmpty {
-                    Text("暂无数据源状态")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.primary.opacity(0.8))
-                } else {
-                    ForEach(statuses) { status in
-                        let note = trimmed(status.error)
-                        Button {
-                            Haptics.tap()
-                            selectedSource = status
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Circle()
-                                    .fill(status.ok ? Color.green : Color.red)
-                                    .frame(width: 9, height: 9)
-                                Text(SourceLabel.displayName(status.source))
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(Color.primary)
-                                    .layoutPriority(1)
-                                Spacer(minLength: 12)
-                                Text(status.ok ? (note ?? "正常") : (note ?? "异常"))
-                                    .font(.footnote)
-                                    .foregroundStyle(Color.primary.opacity(status.ok && note != nil ? 0.9 : 0.75))
-                                    .multilineTextAlignment(.trailing)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(Color.primary.opacity(0.5))
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(SourceLabel.displayName(status.source))，\(status.ok ? (note ?? "正常") : (note ?? "异常"))，查看详情")
-                    }
-                }
-                ForEach(response.attributions ?? [], id: \.self) { line in
-                    Text(line)
-                        .font(.footnote)
-                        .foregroundStyle(Color.primary.opacity(0.7))
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func footer(response: WeatherResponse) -> some View {
-        VStack(spacing: 4) {
-            if let timezone = response.timezone {
-                Text("时区 \(timezone)")
-            }
-            Text("点天气状况、逐小时或某一天，可看置信度、投票拆分和各源明细")
-        }
-        .font(.caption)
-        .foregroundStyle(Color.primary.opacity(0.6))
-        .multilineTextAlignment(.center)
-        .padding(.top, 4)
-    }
-
-
     private func summaryCard(response: WeatherResponse) -> some View {
         let clothing = WeatherInsights.clothing(response: response)
         let summary = WeatherInsights.summary(response: response)
@@ -1093,11 +905,14 @@ struct ContentView: View {
         }
     }
 
-
     @ViewBuilder
     private func airCard(response: WeatherResponse) -> some View {
         let hourly = (response.airQualityHourly ?? []).filter { $0.aqi != nil }
         if let air = response.airQuality, let aqi = air.aqi {
+            Button {
+                Haptics.tap()
+                selectedMetric = .air
+            } label: {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     CardTitle(text: "空气质量", systemImage: "aqi.medium", badge: air.source.map { SourceLabel.displayName($0) })
@@ -1107,10 +922,22 @@ struct ContentView: View {
                         AirQualityHourlyView(points: hourly,
                                              utcOffsetSeconds: response.utcOffsetSeconds)
                     }
+                    HStack {
+                        Spacer()
+                        Text("查看空气质量详情")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(WTheme.green)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(WTheme.green)
+                    }
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("空气质量 AQI \(Int(aqi.rounded()))，查看详情")
         } else if hourly.count >= 2 {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
@@ -1175,5 +1002,60 @@ struct ContentView: View {
             return String(format: "%.1f", value)
         }
         return "\(Int(value.rounded()))"
+    }
+}
+
+private struct TopBarView: View {
+    @ObservedObject var activity: ScrollActivity
+    let isLoading: Bool
+    let onRefresh: () -> Void
+    let onCities: () -> Void
+
+    var body: some View {
+        HStack {
+            Button {
+                Haptics.tap()
+                onRefresh()
+            } label: {
+                Group {
+                    if isLoading {
+                        ProgressView().controlSize(.small).tint(Color.white)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(Color.white)
+                .frame(width: 36, height: 36)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .background(Color.black.opacity(0.30), in: Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(isLoading)
+            .accessibilityLabel("刷新")
+            Spacer()
+            Button {
+                Haptics.tap()
+                onCities()
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .background(Color.black.opacity(0.30), in: Circle())
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("城市列表")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .opacity(activity.isScrolling ? 0.30 : 1)
+        .scaleEffect(activity.isScrolling ? 0.94 : 1, anchor: .top)
+        .animation(.easeOut(duration: 0.22), value: activity.isScrolling)
     }
 }

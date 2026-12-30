@@ -47,7 +47,7 @@ enum WeatherService {
             if Task.isCancelled || error.code == .cancelled {
                 throw CancellationError()
             }
-            throw WeatherServiceError.network(networkMessage(error))
+            throw WeatherServiceError.network(networkMessagePublic(error))
         } catch is CancellationError {
             throw CancellationError()
         } catch {

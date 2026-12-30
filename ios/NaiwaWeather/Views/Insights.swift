@@ -1,13 +1,11 @@
 import Foundation
 
-
 enum WeatherInsights {
 
     static func summary(response: WeatherResponse) -> String {
         let cur = response.current
         let today = response.daily?.first
         var parts: [String] = []
-
         _ = cur
         if let detail = cur?.voteDetail, detail.count > 1 {
             let sorted = detail.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
@@ -16,7 +14,6 @@ enum WeatherInsights {
                 parts.append("各家分歧不小，\(top.key)和\(second.key)都有人报")
             }
         }
-
         let next12 = Array((response.hourly ?? []).prefix(12))
         if let rainy = next12.first(where: { ($0.rainProb ?? 0) >= 50 }) {
             let label = WeatherFormat.hourLabel(unixTime: rainy.time, utcOffsetSeconds: response.utcOffsetSeconds)
@@ -37,7 +34,6 @@ enum WeatherInsights {
     }
 
     static func clothing(response: WeatherResponse) -> (title: String, detail: String) {
-
         if let idx = response.indices?.first(where: { $0.name.contains("穿衣") }) {
             let title = idx.category ?? "穿衣建议"
             let text = (idx.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -64,7 +60,6 @@ enum WeatherInsights {
         var id: String { name }
     }
 
-
     static func commuteSlots(for date: Date = Date()) -> [CommuteSlot] {
         let weekday = Calendar.current.component(.weekday, from: date)
         switch weekday {
@@ -85,10 +80,8 @@ enum WeatherInsights {
         }
     }
 
-
     static func slotWeather(slot: CommuteSlot, response: WeatherResponse) -> HourlyWeather? {
         let offset = Int64(response.utcOffsetSeconds ?? TimeZone.current.secondsFromGMT())
-
         let todayIndex = Int64(Date().timeIntervalSince1970) + offset
         let todayStart = todayIndex - todayIndex % 86400 - offset
         let todayHours = (response.hourly ?? []).filter {
@@ -96,8 +89,6 @@ enum WeatherInsights {
             let h = WeatherFormat.hourOfDay(unixTime: $0.time, utcOffsetSeconds: response.utcOffsetSeconds)
             return h >= slot.startHour && h <= slot.endHour
         }
-
-
         let midHour = Double(slot.startHour + slot.endHour) / 2
         return todayHours.min {
             let a = abs(Double(WeatherFormat.hourOfDay(

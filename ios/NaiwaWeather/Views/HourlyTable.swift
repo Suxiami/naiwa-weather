@@ -1,7 +1,6 @@
 import SwiftUI
 import Combine
 
-
 struct ScrollOffsetRequest {
     var x: CGFloat
     var animated: Bool
@@ -53,7 +52,6 @@ final class ForecastLink: ObservableObject {
         if dayIndex != clamped { dayIndex = clamped }
     }
 
-
     func userGrabbed(_ side: Driver) {
         driver = side
         syncActivity()
@@ -76,7 +74,6 @@ final class ForecastLink: ObservableObject {
     var isProgrammatic: Bool {
         driver == .programmatic && Date() < programmaticUntil
     }
-
 
     private var extendedStarts: [Double] {
         var starts = dayStartHours.map(Double.init)
@@ -161,7 +158,6 @@ final class ForecastLink: ObservableObject {
         return min(max(t * span, 0), span)
     }
 
-
     func hourlyScrolled(offsetX: CGFloat, viewportW: CGFloat) {
         hourViewportW = viewportW
         guard driver == .hourly else { return }
@@ -197,7 +193,6 @@ final class ForecastLink: ObservableObject {
         }
     }
 }
-
 
 struct HourlyTableData {
     struct Header {
@@ -517,7 +512,6 @@ struct HourlyTableData {
     }
 }
 
-
 struct HourlyTableCard: View {
     let response: WeatherResponse
     let link: ForecastLink
@@ -579,7 +573,6 @@ struct HourlyTableCard: View {
             link.register(dayStartHours: data.dayStarts, hourCount: data.hours.count)
         }
     }
-
 
     private var headerRow: some View {
         HStack(spacing: 8) {
@@ -717,7 +710,6 @@ struct HourlyTableCard: View {
         .font(.caption)
         .foregroundStyle(Color.primary.opacity(0.7))
     }
-
 
     private var tableHeight: CGFloat {
         HourlyTableLayout.headerH + HourlyTableLayout.spacing
@@ -930,7 +922,6 @@ struct HourlyTableContent: View, Equatable {
                          anchor: .center)
         }
     }
-
 
     private func chartPoint(_ i: Int, _ v: Double) -> CGPoint {
         let plotH = HourlyTableLayout.chartH - HourlyTableLayout.bandH

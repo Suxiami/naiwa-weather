@@ -1,7 +1,6 @@
 import CoreLocation
 import Foundation
 
-
 final class LocationManager: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var continuation: CheckedContinuation<CLLocationCoordinate2D?, Never>?
@@ -9,13 +8,11 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     private var generation = 0
     private var pendingTimeout: Double = 8
     private var geocodeCache: (key: String, name: PlaceName)?
-
     private let lock = NSLock()
 
     override init() {
         super.init()
         manager.delegate = self
-
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
@@ -23,9 +20,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         manager.authorizationStatus
     }
 
-
     func requestLocationOnce(timeoutSeconds: Double = 8) async -> CLLocationCoordinate2D? {
-
         guard continuation == nil else { return nil }
 
         switch manager.authorizationStatus {
@@ -53,8 +48,6 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
             pendingTimeout = timeoutSeconds
             lock.unlock()
             if manager.authorizationStatus == .notDetermined {
-
-
                 manager.requestWhenInUseAuthorization()
             } else {
                 manager.requestLocation()
@@ -62,7 +55,6 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
             }
         }
     }
-
 
     func reverseGeocode(_ coordinate: CLLocationCoordinate2D) async -> PlaceName? {
         let key = "\(String(format: "%.3f", coordinate.latitude)),\(String(format: "%.3f", coordinate.longitude))"
@@ -115,7 +107,6 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         pending?.resume(returning: coordinate)
     }
 
-
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         guard continuation != nil else { return }
         switch manager.authorizationStatus {
@@ -133,7 +124,6 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-
         let usable = locations.last {
             $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 1000
                 && Date().timeIntervalSince($0.timestamp) < 900
@@ -146,7 +136,6 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     }
 }
 
-
 struct PlaceName {
     var short: String
     var full: String
@@ -154,12 +143,10 @@ struct PlaceName {
     static func from(_ placemark: CLPlacemark) -> PlaceName? {
         let province = clean(placemark.administrativeArea)
         let city = clean(placemark.locality)
-
         var district = clean(placemark.subLocality) ?? clean(placemark.subAdministrativeArea)
         if let districtValue = district, districtValue == city || districtValue == province {
             district = nil
         }
-
         let cityPart = (city != nil && city == province) ? nil : city
 
         var fullParts: [String] = []
@@ -174,7 +161,6 @@ struct PlaceName {
             }
             return nil
         }
-
 
         var shortParts: [String] = []
         if let city {
