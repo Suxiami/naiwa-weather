@@ -1,9 +1,7 @@
 import Foundation
 import SwiftUI
 
-
 enum WeatherStyle {
-
 
     enum Category {
         case clear
@@ -18,7 +16,6 @@ enum WeatherStyle {
 
     static func category(for condition: String?) -> Category {
         guard let raw = condition, !raw.isEmpty else { return .unknown }
-
         let condition = raw.split(separator: "转").first.map(String.init) ?? raw
         if condition.contains("雷") { return .thunder }
         if condition.contains("雪") || condition.contains("冰雹") || condition.contains("冻雨") {
@@ -36,7 +33,6 @@ enum WeatherStyle {
         return .unknown
     }
 
-
     static func localHour(for date: Date, utcOffsetSeconds: Int?) -> Int {
         if let utcOffsetSeconds {
             let seconds = Int(date.timeIntervalSince1970) + utcOffsetSeconds
@@ -47,14 +43,11 @@ enum WeatherStyle {
     }
 
     static func isNight(hour: Int) -> Bool {
-
         hour < 6 || hour >= 18
     }
 
-
     private static var sunCache: [String: (rise: Int, set: Int)?] = [:]
     private static let sunCacheLock = NSLock()
-
 
     static func isNight(at date: Date, response: WeatherResponse?) -> Bool {
         if let today = response?.daily?.first,
@@ -74,7 +67,6 @@ enum WeatherStyle {
                     cached = (rise: secondsOfDay(sunrise, offset: offset),
                               set: secondsOfDay(sunset, offset: offset))
                 }
-
                 sunCacheLock.lock()
                 if sunCache.count > 8 { sunCache.removeAll() }
                 sunCache[key] = cached
@@ -102,7 +94,6 @@ enum WeatherStyle {
         (6..<8).contains(hour) || (16..<18).contains(hour)
     }
 
-
     static func skyColors(condition: String?, hour: Int) -> [Color] {
         let category = category(for: condition)
 
@@ -126,7 +117,6 @@ enum WeatherStyle {
         if isDawnOrDusk(hour: hour) {
             switch category {
             case .clear, .partly:
-
                 return [Color(red: 0.20, green: 0.32, blue: 0.62),
                         Color(red: 0.55, green: 0.42, blue: 0.58),
                         Color(red: 0.95, green: 0.60, blue: 0.38)]
@@ -151,12 +141,10 @@ enum WeatherStyle {
                     Color(red: 0.32, green: 0.58, blue: 0.90),
                     Color(red: 0.58, green: 0.76, blue: 0.94)]
         case .overcast, .fog:
-
             return [Color(red: 0.32, green: 0.42, blue: 0.58),
                     Color(red: 0.46, green: 0.56, blue: 0.70),
                     Color(red: 0.62, green: 0.70, blue: 0.80)]
         case .rain, .thunder, .snow:
-
             return [Color(red: 0.16, green: 0.24, blue: 0.40),
                     Color(red: 0.26, green: 0.36, blue: 0.54),
                     Color(red: 0.40, green: 0.50, blue: 0.66)]
@@ -175,17 +163,14 @@ enum WeatherStyle {
         )
     }
 
-
     static func skyGradient(for response: WeatherResponse?) -> LinearGradient {
         skyGradient(for: response, at: Date())
     }
-
 
     static func skyGradient(for response: WeatherResponse?, at date: Date) -> LinearGradient {
         let hour = localHour(for: date, utcOffsetSeconds: response?.utcOffsetSeconds)
         return skyGradient(condition: response?.current?.condition, hour: hour)
     }
-
 
     static func aqiColor(_ aqi: Double) -> Color {
         switch aqi {
@@ -197,7 +182,6 @@ enum WeatherStyle {
         default: return Color(red: 0.5, green: 0.1, blue: 0.15)
         }
     }
-
 
     static func symbolName(condition: String?, isNight: Bool) -> String {
         guard let raw = condition, !raw.isEmpty else { return "cloud.fill" }
@@ -240,24 +224,19 @@ enum WeatherStyle {
     }
 }
 
-
 enum WeatherFormat {
-
     static func converted(_ celsius: Double) -> Double {
         SharedStore.useFahrenheit ? celsius * 9 / 5 + 32 : celsius
     }
-
 
     static func temp(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "--°" }
         return "\(Int(converted(value).rounded()))°"
     }
 
-
     static func tempRange(low: Double?, high: Double?) -> String {
         "\(temp(low))–\(temp(high))"
     }
-
 
     static func uvLevel(_ uv: Double) -> String {
         switch uv {
@@ -269,7 +248,6 @@ enum WeatherFormat {
         default: return "极强"
         }
     }
-
 
     static func tempValue(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "--" }
@@ -291,18 +269,15 @@ enum WeatherFormat {
         return names[idx]
     }
 
-
     static func percent(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "--" }
         return "\(Int(min(max(value, 0), 100).rounded()))%"
     }
 
-
     static func precipMm(_ value: Double?) -> String {
         guard let value, value.isFinite, value >= 0 else { return "--" }
         return String(format: "%.1f mm", value)
     }
-
 
     static func visibilityKm(_ value: Double?) -> String {
         guard let value, value.isFinite, value >= 0 else { return "--" }
@@ -311,7 +286,6 @@ enum WeatherFormat {
         }
         return "\(Int(value.rounded())) km"
     }
-
 
     static func hourLabel(unixTime: Int64, utcOffsetSeconds: Int?) -> String {
         let offset = Int64(utcOffsetSeconds ?? TimeZone.current.secondsFromGMT())
@@ -327,7 +301,6 @@ enum WeatherFormat {
         return hour
     }
 
-
     static func weekdayLabel(dateString: String, isToday: Bool) -> String {
         if isToday { return "今天" }
         let parts = dateString.split(separator: "-").compactMap { Int($0) }
@@ -336,7 +309,6 @@ enum WeatherFormat {
         components.year = parts[0]
         components.month = parts[1]
         components.day = parts[2]
-
         components.hour = 12
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
@@ -346,7 +318,6 @@ enum WeatherFormat {
         guard (1...7).contains(weekday) else { return dateString }
         return names[weekday - 1]
     }
-
 
     static func monthDayLabel(dateString: String) -> String {
         let parts = dateString.split(separator: "-").compactMap { Int($0) }
@@ -376,11 +347,31 @@ enum WeatherFormat {
 
     static func parseISO8601(_ value: String?) -> Date? {
         guard let value else { return nil }
-        if let date = isoFractional.date(from: value) { return date }
-        return isoPlain.date(from: value)
+        let text = value.trimmingCharacters(in: .whitespaces)
+        if let date = isoFractional.date(from: text) { return date }
+        if let date = isoPlain.date(from: text) { return date }
+        let parts = text.split(separator: " ")
+        let hm = parts.count == 2 ? String(parts[1]) : text
+        let hmParts = hm.split(separator: ":").compactMap { Int($0) }
+        guard hmParts.count >= 2, (0...23).contains(hmParts[0]),
+              (0...59).contains(hmParts[1]) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        var components: DateComponents
+        if parts.count == 2 {
+            let ymd = parts[0].split(separator: "-").compactMap { Int($0) }
+            guard ymd.count == 3 else { return nil }
+            components = DateComponents(year: ymd[0], month: ymd[1], day: ymd[2],
+                                        hour: hmParts[0], minute: hmParts[1])
+        } else {
+            let now = calendar.dateComponents([.year, .month, .day], from: Date())
+            components = DateComponents(year: now.year, month: now.month,
+                                        day: now.day, hour: hmParts[0],
+                                        minute: hmParts[1])
+        }
+        return calendar.date(from: components)
     }
 }
-
 
 enum SourceLabel {
     static func displayName(_ short: String) -> String {

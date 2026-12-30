@@ -10,7 +10,6 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
     case air
     case professional
     case sun
-    case history
     case today
 
     var id: String { rawValue }
@@ -26,7 +25,6 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
         case .air: return "空气质量"
         case .professional: return "专业数据"
         case .sun: return "日出日落"
-        case .history: return "历史天气"
         case .today: return "今天明天"
         }
     }
@@ -42,14 +40,15 @@ enum HomeCardKind: String, CaseIterable, Identifiable {
         case .air: return "aqi.medium"
         case .professional: return "gauge.with.dots.needle.33percent"
         case .sun: return "sun.and.horizon"
-        case .history: return "clock.arrow.circlepath"
         case .today: return "thermometer.medium"
         }
     }
 
     static var defaultOrder: [HomeCardKind] {
+
+
         [.warnings, .minutely, .hourly, .daily, .summary,
-         .air, .professional, .stations, .sun, .history, .today]
+         .air, .professional, .stations, .sun, .today]
     }
 
     private static func migrated(_ raw: String) -> HomeCardKind? {

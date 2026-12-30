@@ -1,5 +1,6 @@
 import SwiftUI
 
+
 struct TempChangeCard: View {
     let response: WeatherResponse
 
@@ -26,6 +27,7 @@ struct TempChangeCard: View {
             }
         }
     }
+
 
     private func headline(diff: Double) -> String {
         let feels = response.current?.feelsLike ?? response.current?.temp
@@ -65,6 +67,7 @@ struct TempChangeCard: View {
         return text
     }
 }
+
 
 struct TodayTomorrowCard: View {
     let response: WeatherResponse
@@ -115,6 +118,7 @@ struct TodayTomorrowCard: View {
     }
 }
 
+
 struct DailyCardConfig: Equatable {
     var showDayNight = true
     var showChange = true
@@ -147,6 +151,7 @@ struct DailyScrollCard: View {
                         trendStyle: trendStyle)
     }
 
+
     private var cardHeight: CGFloat {
         var delta = 0
         if showGust { delta += 1 }
@@ -173,6 +178,7 @@ struct DailyScrollCard: View {
         self.onSelect = onSelect
         let days = Array((response.daily ?? []).prefix(8))
         self.days = days
+
         let confs = days.indices.map { ConfidenceCalc.daily(days[$0], index: $0) }
         self.confidences = confs.map { $0?.percent }
         self.confidenceColors = confs.map { $0?.color ?? Color.primary }
@@ -192,6 +198,7 @@ struct DailyScrollCard: View {
         let cfg = "\(showDayNight)\(showChange)\(showAir)\(showWind)\(showGust)\(showRain)\(showConfidence)\(trendStyle)"
         return "\(response.updatedAt ?? "")|\(dates)|\(link.dayIndex)|\(Int(viewportW))|\(cfg)"
     }
+
 
     private var customMenu: some View {
         Menu {
@@ -230,6 +237,8 @@ struct DailyScrollCard: View {
                         Spacer()
                         customMenu
                     }
+
+
                     GeometryReader { proxy in
                     LinkedScrollView(
                         contentSize: CGSize(
@@ -294,6 +303,7 @@ struct DailyScrollCard: View {
         }
     }
 }
+
 
 private struct DayColumnCard: View, Equatable {
     let day: DailyWeather
@@ -407,6 +417,7 @@ private struct DayColumnCard: View, Equatable {
         }
     }
 
+
     private var trendBar: some View {
         VStack(spacing: 4) {
             HStack {
@@ -436,6 +447,7 @@ private struct DayColumnCard: View, Equatable {
         }
         .frame(width: 76)
     }
+
 
     private func windArrow(_ direction: Double?) -> String {
         guard let direction else { return "" }
@@ -473,6 +485,7 @@ private struct DayColumnCard: View, Equatable {
         WeatherStyle.aqiColor(aqi)
     }
 }
+
 
 struct DailyListCard: View {
     let response: WeatherResponse
@@ -574,39 +587,20 @@ struct DailyListCard: View {
     }
 }
 
+
 struct SunMoonCard: View {
     let response: WeatherResponse
 
-    private var today: DailyWeather? {
-        guard var day = response.daily?.first else { return nil }
-        if let astro = response.astronomy {
-            day.sunrise = day.sunrise ?? astro.sunrise
-            day.sunset = day.sunset ?? astro.sunset
-            day.moonrise = day.moonrise ?? astro.moonrise
-            day.moonset = day.moonset ?? astro.moonset
-            day.moonPhase = day.moonPhase ?? astro.moonPhase
-        }
-        return day
-    }
-
-    private var hasSunData: Bool {
-        WeatherFormat.parseISO8601(today?.sunrise) != nil
-            || WeatherFormat.parseISO8601(today?.sunset) != nil
-            || WeatherFormat.parseISO8601(today?.moonrise) != nil
-            || WeatherFormat.parseISO8601(today?.moonset) != nil
-    }
-
     var body: some View {
+        let today = response.daily?.first
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                if hasSunData {
-                    CardTitle(text: "日月之行", systemImage: "sun.and.horizon")
-                    SunArcView(today: today, utcOffsetSeconds: response.utcOffsetSeconds,
-                               showsLabels: false)
-                    events(today: today)
-                    glowLabel(today: today)
-                    Divider().overlay(Color.primary.opacity(0.18))
-                }
+                CardTitle(text: "日月之行", systemImage: "sun.and.horizon")
+                SunArcView(today: today, utcOffsetSeconds: response.utcOffsetSeconds)
+                Divider().overlay(Color.primary.opacity(0.18))
+                events(today: today)
+                glowLabel(today: today)
+                Divider().overlay(Color.primary.opacity(0.18))
                 CardTitle(text: "风向风力", systemImage: "wind")
                 WindCompassView(degree: response.extras?.windDirDegree,
                                 scale: response.extras?.windScale,
@@ -634,10 +628,7 @@ struct SunMoonCard: View {
             (name: "月出", symbol: "moonrise.fill", time: today?.moonrise),
             (name: "日落", symbol: "sunset.fill", time: today?.sunset),
         ]
-        let present = items.filter {
-            WeatherFormat.parseISO8601($0.time) != nil
-        }
-        let sorted: [SunMoonEvent] = present.sorted { lhs, rhs in
+        let sorted: [SunMoonEvent] = items.sorted { lhs, rhs in
             let lhsDate = WeatherFormat.parseISO8601(lhs.time) ?? Date.distantFuture
             let rhsDate = WeatherFormat.parseISO8601(rhs.time) ?? Date.distantFuture
             return lhsDate < rhsDate
@@ -666,6 +657,7 @@ struct SunMoonCard: View {
         .frame(maxWidth: .infinity)
     }
 
+
     private func glowText(today: DailyWeather?) -> String? {
         guard let sunrise = WeatherFormat.parseISO8601(today?.sunrise),
               let sunset = WeatherFormat.parseISO8601(today?.sunset) else { return nil }
@@ -680,6 +672,7 @@ struct SunMoonCard: View {
         }
         let cloud: Double = response.extras?.cloudCover ?? 40
         let humidity: Double = response.current?.humidity ?? 60
+
         let cloudScore: Double
         if cloud < 20 {
             cloudScore = cloud / 20 * 40
@@ -697,6 +690,7 @@ struct SunMoonCard: View {
         return "金色 \(fmt(sunset.addingTimeInterval(-3600)))–\(fmt(sunset)) · 蓝调 \(fmt(sunset))–\(fmt(sunset.addingTimeInterval(1800))) · 晚霞概率约 \(prob)%（本地估算）"
     }
 }
+
 
 struct NearbyStationsCard: View {
     let stations: [NearbyStation]
@@ -765,6 +759,7 @@ struct NearbyStationsCard: View {
         return parts.joined(separator: " · ")
     }
 }
+
 
 struct StationDetailView: View {
     let station: NearbyStation
@@ -844,47 +839,28 @@ struct StationDetailView: View {
     }
 }
 
+
 struct HistoryCard: View {
     let latitude: Double
     let longitude: Double
     var todayTmax: Double? = nil
     var todayTmin: Double? = nil
-    var compact: Bool = false
     @State private var history: HistoryResponse?
     @State private var loading = false
     @State private var errorText: String?
     @State private var loadedKey: String?
-    @State private var showDetail = false
 
     var body: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    CardTitle(text: "历史天气", systemImage: "clock.arrow.circlepath", badge: "近一年")
-                    Spacer()
-                    if history != nil {
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.primary.opacity(0.45))
-                    }
-                }
+                CardTitle(text: "历史天气", systemImage: "clock.arrow.circlepath", badge: "近一年")
                 historyContent
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
         }
-        .onTapGesture {
-            if history != nil { Haptics.tap(); showDetail = true }
-        }
-        .accessibilityLabel("历史天气，查看详情")
-        .accessibilityAddTraits(.isButton)
-        .sheet(isPresented: $showDetail) {
-            if let history {
-                HistoryDetailView(history: history,
-                                  todayTmax: todayTmax, todayTmin: todayTmin)
-            }
-        }
+
+
         .task(id: "\(String(format: "%.2f", latitude)),\(String(format: "%.2f", longitude))") {
             await load()
         }
@@ -899,20 +875,13 @@ struct HistoryCard: View {
             Text("近一年月均温")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.primary.opacity(0.68))
-            HistoryChartView(months: history.months,
-                             chartHeight: compact ? 92 : 130)
-            if compact {
-                if let summary = history.summary {
-                    HistoryKeyPointsView(summary: summary)
-                }
-            } else {
-                HistoryMonthExtrasView(months: history.months)
-                if let summary = history.summary {
-                    HistorySummaryView(summary: summary)
-                }
-                Text("Open-Meteo 历史数据，月均温中位数。")
-                    .font(.caption).foregroundStyle(Color.primary.opacity(0.65))
+            HistoryChartView(months: history.months)
+            HistoryMonthExtrasView(months: history.months)
+            if let summary = history.summary {
+                HistorySummaryView(summary: summary)
             }
+            Text("Open-Meteo 历史数据，月均温中位数。")
+                .font(.caption).foregroundStyle(Color.primary.opacity(0.65))
         } else if loading {
             HStack(spacing: 10) {
                 ProgressView().tint(Color.primary)
@@ -920,6 +889,7 @@ struct HistoryCard: View {
                     .foregroundStyle(Color.primary.opacity(0.85))
             }
         } else {
+
             if let errorText {
                 Text(errorText).font(.footnote).foregroundStyle(Color.orange)
                 Button {
@@ -942,6 +912,7 @@ struct HistoryCard: View {
     private func load() async {
         let key = "\(String(format: "%.2f", latitude)),\(String(format: "%.2f", longitude))"
         if loadedKey == key, history != nil { return }
+
         if loadedKey != key { history = nil }
         loading = true
         errorText = nil
@@ -951,10 +922,10 @@ struct HistoryCard: View {
             history = result
             loadedKey = key
         } catch is CancellationError {
+
         } catch {
             if !Task.isCancelled {
-                errorText = ErrorText.chinese(for: error)
-                    .map { "拉取失败：\($0)" }
+                errorText = "拉取失败：\(error.localizedDescription)"
             }
         }
     }
@@ -962,8 +933,7 @@ struct HistoryCard: View {
 
 struct HistoryChartView: View {
     let months: [HistoryMonth]
-    var chartHeight: CGFloat = 130
-    var selectedMonth: String? = nil
+
 
     private var points: [(month: HistoryMonth, mean: Double)] {
         var result: [(month: HistoryMonth, mean: Double)] = []
@@ -984,7 +954,7 @@ struct HistoryChartView: View {
                 GeometryReader { geo in
                     chart(size: geo.size)
                 }
-                .frame(height: chartHeight)
+                .frame(height: 130)
                 monthLabels
             }
         }
@@ -1012,6 +982,7 @@ struct HistoryChartView: View {
     private func yPosition(value: Double, lo: Double, hi: Double, height: CGFloat) -> CGFloat {
         height - CGFloat((value - lo) / max(hi - lo, 0.1)) * (height - 34) - 20
     }
+
 
     private func bandPath(pts: [(month: HistoryMonth, mean: Double)],
                           lo: Double, hi: Double,
@@ -1081,9 +1052,12 @@ struct HistoryChartView: View {
     }
 
     private func monthLabel(_ month: String) -> String {
-        historyMonthAxisLabel(month, all: months.map(\.month))
+        let parts = month.split(separator: "-")
+        guard parts.count == 2, let m = Int(parts[1]) else { return month }
+        return "\(m)月"
     }
 }
+
 
 private func historyMonthLabel(_ month: String) -> String {
     let parts = month.split(separator: "-")
@@ -1091,15 +1065,6 @@ private func historyMonthLabel(_ month: String) -> String {
     return "\(m)月"
 }
 
-func historyMonthAxisLabel(_ month: String, all: [String]) -> String {
-    let parts = month.split(separator: "-")
-    guard parts.count == 2, let m = Int(parts[1]) else { return month }
-    let sameMonth = all.filter { $0.hasSuffix("-\(parts[1])") }
-    if sameMonth.count > 1, let year = Int(parts[0]) {
-        return "\(year % 100)年\(m)月"
-    }
-    return "\(m)月"
-}
 
 struct HistoryMonthExtrasView: View {
     let months: [HistoryMonth]
@@ -1109,6 +1074,7 @@ struct HistoryMonthExtrasView: View {
     }
 
     var body: some View {
+
         if !precipMonths.isEmpty {
             precipBars
         }
@@ -1144,7 +1110,7 @@ struct HistoryMonthExtrasView: View {
             .frame(height: 48, alignment: .bottom)
             HStack(spacing: 0) {
                 ForEach(pts) { month in
-                    Text(historyMonthAxisLabel(month.month, all: pts.map(\.month)))
+                    Text(historyMonthLabel(month.month))
                         .font(.caption2)
                         .foregroundStyle(Color.primary.opacity(0.65))
                         .frame(maxWidth: .infinity)
@@ -1155,6 +1121,7 @@ struct HistoryMonthExtrasView: View {
 
 }
 
+
 struct HistorySummaryView: View {
     let summary: HistorySummary
 
@@ -1164,10 +1131,10 @@ struct HistorySummaryView: View {
             result.append(("年降雨量", "\(Int(v.rounded())) mm"))
         }
         if let v = summary.tmaxExtreme {
-            result.append(("极端最高", String(format: "%.1f°", v)))
+            result.append(("极端最高", WeatherFormat.temp(v)))
         }
         if let v = summary.tminExtreme {
-            result.append(("极端最低", String(format: "%.1f°", v)))
+            result.append(("极端最低", WeatherFormat.temp(v)))
         }
         if let v = summary.hotDays {
             result.append(("高温天数", "\(v) 天"))
@@ -1203,6 +1170,7 @@ struct HistorySummaryView: View {
     }
 
 }
+
 
 struct LastYearTodayView: View {
     let day: HistoryLastYearSameDay
@@ -1256,191 +1224,6 @@ struct LastYearTodayView: View {
         .overlay {
             RoundedRectangle(cornerRadius: WTheme.innerRadius, style: .continuous)
                 .strokeBorder(WTheme.line, lineWidth: 0.6)
-        }
-    }
-}
-
-struct HistoryKeyPointsView: View {
-    let summary: HistorySummary
-
-    var body: some View {
-        let parts: [String] = [
-            summary.annualPrecipMm.map { "年降雨 \(Int($0.rounded())) mm" },
-            summary.tmaxExtreme.map { "极端最高 \(String(format: "%.1f°", $0))" },
-            summary.tminExtreme.map { "极端最低 \(String(format: "%.1f°", $0))" },
-            summary.hotDays.map { "高温 \($0) 天" },
-        ].compactMap { $0 }
-        if !parts.isEmpty {
-            Text(parts.joined(separator: " · "))
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(Color.primary.opacity(0.8))
-        }
-    }
-}
-
-struct HistoryDetailView: View {
-    let history: HistoryResponse
-    var todayTmax: Double? = nil
-    var todayTmin: Double? = nil
-    @Environment(\.dismiss) private var dismiss
-    @State private var selectedMonth: String?
-
-    private var selected: HistoryMonth? {
-        history.months.first { $0.month == selectedMonth }
-            ?? history.months.last
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 12) {
-                    if let day = history.summary?.lastYearSameDay {
-                        GlassCard {
-                            VStack(alignment: .leading, spacing: 12) {
-                                CardTitle(text: "去年的今天",
-                                          systemImage: "clock.arrow.circlepath")
-                                LastYearTodayView(day: day, todayTmax: todayTmax,
-                                                  todayTmin: todayTmin)
-                                sameDayYearsList
-                            }
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            CardTitle(text: "近一年月均温",
-                                      systemImage: "chart.line.uptrend.xyaxis",
-                                      badge: "点月份看明细")
-                            HistoryChartView(months: history.months,
-                                             chartHeight: 150,
-                                             selectedMonth: selected?.month)
-                            monthPicker
-                            if let selected { monthDetail(selected) }
-                        }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            CardTitle(text: "降雨与极值",
-                                      systemImage: "cloud.rain")
-                            HistoryMonthExtrasView(months: history.months)
-                            if let summary = history.summary {
-                                HistorySummaryView(summary: summary)
-                            }
-                            Text("Open-Meteo 历史数据，月均温中位数。")
-                                .font(.caption)
-                                .foregroundStyle(Color.primary.opacity(0.65))
-                        }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .padding(.bottom, 32)
-            }
-            .background(PageBackground())
-            .navigationTitle("历史天气")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.large])
-        .presentationCornerRadius(28)
-        .presentationDragIndicator(.visible)
-    }
-
-    @ViewBuilder
-    private var sameDayYearsList: some View {
-        let years = (history.summary?.sameDayYears ?? [])
-            .filter { $0.date != history.summary?.lastYearSameDay?.date }
-        if !years.isEmpty {
-            Divider().overlay(WTheme.line)
-            Text("历年同一天")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.primary.opacity(0.68))
-            ForEach(years, id: \.date) { day in
-                HStack(spacing: 10) {
-                    Image(systemName: WeatherStyle.symbolName(
-                        condition: day.condition, isNight: false))
-                        .foregroundStyle(WeatherStyle.symbolColor(
-                            condition: day.condition, isNight: false))
-                        .frame(width: 24)
-                    Text(day.date.map { String($0.prefix(4)) + "年" } ?? "--")
-                        .font(.subheadline.weight(.medium))
-                    Text(day.condition ?? "--")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.primary.opacity(0.8))
-                    Spacer()
-                    if let precip = day.precipMm, precip > 0 {
-                        Text("雨 \(String(format: "%.1f", precip)) mm")
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(Color.primary.opacity(0.7))
-                    }
-                    Text(WeatherFormat.tempRange(low: day.tmin, high: day.tmax))
-                        .font(.subheadline.monospacedDigit())
-                }
-            }
-        }
-    }
-
-    private var monthPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(history.months) { month in
-                    let isSelected = selected?.month == month.month
-                    Button {
-                        Haptics.tap()
-                        withAnimation(WTheme.anim) { selectedMonth = month.month }
-                    } label: {
-                        Text(historyMonthAxisLabel(
-                            month.month, all: history.months.map(\.month)))
-                            .font(.footnote.weight(isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? Color.white : Color.primary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(isSelected ? WTheme.green : WTheme.cardAlt,
-                                        in: Capsule())
-                    }
-                    .buttonStyle(PressableStyle())
-                }
-            }
-        }
-    }
-
-    private func monthDetail(_ month: HistoryMonth) -> some View {
-        let cells: [(String, String)] = [
-            ("月均温", month.mean.map { String(format: "%.1f°", $0) } ?? "--"),
-            ("平均最高", month.tmax.map { String(format: "%.1f°", $0) } ?? "--"),
-            ("平均最低", month.tmin.map { String(format: "%.1f°", $0) } ?? "--"),
-            ("月降雨量", month.precipMm.map { "\(Int($0.rounded())) mm" } ?? "--"),
-            ("极端最高", month.tmaxExtreme.map { String(format: "%.1f°", $0) } ?? "--"),
-            ("极端最低", month.tminExtreme.map { String(format: "%.1f°", $0) } ?? "--"),
-            ("高温天数", month.hotDays.map { "\($0) 天" } ?? "--"),
-        ]
-        return LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 12),
-                      GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            ForEach(cells.indices, id: \.self) { i in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(cells[i].0)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.primary.opacity(0.75))
-                    Text(cells[i].1)
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(Color.primary)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(WTheme.cardAlt,
-                            in: RoundedRectangle(cornerRadius: WTheme.innerRadius,
-                                                 style: .continuous))
-            }
         }
     }
 }

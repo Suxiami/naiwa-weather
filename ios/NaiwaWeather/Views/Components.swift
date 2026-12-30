@@ -14,8 +14,8 @@ enum WTheme {
     })
     static let cardAlt = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.137, green: 0.165, blue: 0.220, alpha: 1)
-            : UIColor(red: 0.937, green: 0.953, blue: 0.973, alpha: 1)
+            ? UIColor.white.withAlphaComponent(0.13)
+            : UIColor(red: 0.10, green: 0.18, blue: 0.32, alpha: 0.07)
     })
     static let line = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
@@ -50,6 +50,7 @@ struct GlassCard<Content: View>: View {
     var cornerRadius: CGFloat
     var onHero: Bool
     let content: Content
+    @Environment(\.colorScheme) private var colorScheme
 
     init(cornerRadius: CGFloat = WTheme.radius, onHero: Bool = false,
          @ViewBuilder content: () -> Content) {
@@ -60,41 +61,37 @@ struct GlassCard<Content: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let dark = colorScheme == .dark
         content
             .background {
-                if onHero {
-                    shape.fill(Color.white.opacity(0.16))
-                        .overlay { shape.fill(Color.black.opacity(0.10)) }
-                        .overlay {
-                            shape.fill(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.14),
-                                             Color.white.opacity(0.02)],
-                                    startPoint: .top, endPoint: .bottom))
-                        }
-                        .overlay {
-                            shape.strokeBorder(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.32),
-                                             Color.white.opacity(0.07)],
-                                    startPoint: .top, endPoint: .bottom),
-                                lineWidth: 0.7)
-                        }
-                } else {
-                    shape.fill(WTheme.card.opacity(0.94))
-                        .overlay {
-                            shape.fill(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.05), Color.clear],
-                                    startPoint: .top, endPoint: .center))
-                        }
-                        .overlay {
-                            shape.strokeBorder(WTheme.line, lineWidth: 0.7)
-                        }
+                shape.fill(
+                    LinearGradient(
+                        colors: dark
+                            ? [Color(red: 0.10, green: 0.16, blue: 0.28).opacity(0.48),
+                               Color(red: 0.05, green: 0.09, blue: 0.18).opacity(0.56)]
+                            : [Color.white.opacity(0.82),
+                               Color(red: 0.93, green: 0.96, blue: 1.0).opacity(0.78)],
+                        startPoint: .top, endPoint: .bottom))
+                .overlay {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(dark ? 0.10 : 0.35),
+                                     Color.clear],
+                            startPoint: .top, endPoint: .center))
+                }
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: dark
+                                ? [Color.white.opacity(0.22), Color.white.opacity(0.06)]
+                                : [Color.white.opacity(0.9),
+                                   Color(red: 0.10, green: 0.18, blue: 0.32).opacity(0.10)],
+                            startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.7)
                 }
             }
-            .shadow(color: Color.black.opacity(onHero ? 0.10 : 0.05),
-                    radius: onHero ? 8 : 6, y: 2)
+            .shadow(color: Color.black.opacity(dark ? 0.16 : 0.06),
+                    radius: 10, y: 3)
     }
 }
 
