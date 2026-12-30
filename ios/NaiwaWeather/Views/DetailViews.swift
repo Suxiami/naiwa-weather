@@ -1,10 +1,12 @@
 import SwiftUI
 
+
 private struct DetailRow: Identifiable {
     var label: String
     var value: String
     var id: String { label }
 }
+
 
 struct HourlyDetailView: View {
     let hour: HourlyWeather
@@ -85,6 +87,7 @@ struct HourlyDetailView: View {
         .presentationDragIndicator(.visible)
     }
 
+
     private var detailRows: [DetailRow] {
         var rows: [DetailRow] = []
         if let v = hour.feelsLike { rows.append(DetailRow(label: "体感温度", value: WeatherFormat.temp(v))) }
@@ -124,6 +127,7 @@ struct HourlyDetailView: View {
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
     }
 }
+
 
 struct DailyDetailView: View {
     let day: DailyWeather
@@ -200,6 +204,7 @@ struct DailyDetailView: View {
         .presentationDragIndicator(.visible)
     }
 
+
     private var detailRows: [DetailRow] {
         var rows: [DetailRow] = []
         if let v = day.conditionDay, !v.isEmpty {
@@ -249,6 +254,7 @@ struct DailyDetailView: View {
         return rows
     }
 }
+
 
 struct CurrentDetailView: View {
     let response: WeatherResponse
@@ -439,7 +445,8 @@ struct SourceDetailView: View {
     }
 
     private var statusText: String {
-        if let note = ErrorText.chineseSourceNote(status.error) { return note }
+        let note = status.error?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let note, !note.isEmpty { return note }
         return status.ok ? "正常" : "异常"
     }
 
